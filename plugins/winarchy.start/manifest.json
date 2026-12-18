@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "winarchy.start",
+  "name": "Winarchy Start",
+  "version": "0.1.0",
+  "author": "winarchy",
+  "description": "Windows 11 Start menu with pinned apps, All apps, recommended files, universal search (apps, settings, files, folders) and the Run dialog",
+  "kinds": ["menu"],
+  "keepLoaded": false,
+  "entryPoints": { "menu": "Start.qml" }
+}

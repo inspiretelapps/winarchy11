@@ -1,0 +1,19 @@
+#!/bin/bash
+# Update Winarchy 11 from its git checkout and reinstall it. The mode you
+# are in stays; a Hyprland reload and a shell plugin rescan pick it up.
+set -euo pipefail
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+repo=$(cat "$CONFIG/winarchy/.repo" 2>/dev/null || true)
+[[ -n $repo && -d $repo/.git ]] || { echo "winarchy-update: no Winarchy git checkout recorded (reinstall from one)" >&2; exit 1; }
+cd "$repo"
+before=$(git rev-parse HEAD)
+git pull --ff-only
+after=$(git rev-parse HEAD)
+if [[ $before == "$after" ]]; then
+  echo "Winarchy 11 is up to date."
+  exit 0
+fi
+git log --oneline "$before..$after"
+./install.sh
+omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+echo "Updated. If something looks off: git -C '$repo' checkout $before && '$repo/install.sh' rolls back."

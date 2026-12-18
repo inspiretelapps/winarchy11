@@ -1,0 +1,21 @@
+singleton Win 1.0 Win.qml
+singleton Prefs 1.0 Prefs.qml
+singleton Wm 1.0 Wm.qml
+singleton Sys 1.0 Sys.qml
+singleton Notes 1.0 Notes.qml
+FluentIcon 1.0 FluentIcon.qml
+WifiIcon 1.0 WifiIcon.qml
+Label 1.0 Label.qml
+Surface 1.0 Surface.qml
+SubtleButton 1.0 SubtleButton.qml
+Button 1.0 Button.qml
+ToggleSwitch 1.0 ToggleSwitch.qml
+Slider 1.0 Slider.qml
+SearchBox 1.0 SearchBox.qml
+Divider 1.0 Divider.qml
+AppIcon 1.0 AppIcon.qml
+Flyout 1.0 Flyout.qml
+ContextMenu 1.0 ContextMenu.qml
+MenuItem 1.0 MenuItem.qml
+Avatar 1.0 Avatar.qml
+FileIcon 1.0 FileIcon.qml

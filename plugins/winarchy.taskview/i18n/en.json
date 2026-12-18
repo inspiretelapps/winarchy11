@@ -1,0 +1,12 @@
+{
+  "desktop": "Desktop %1",
+  "newDesktop": "New desktop",
+  "rename": "Rename",
+  "remove": "Close",
+  "moveTo": "Move to %1",
+  "moveToNew": "Move to new desktop",
+  "close": "Close",
+  "minimized": "Minimized",
+  "noWindows": "No open windows on this desktop",
+  "maxDesktops": "Each display has room for 10 desktops"
+}

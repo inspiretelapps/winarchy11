@@ -1,0 +1,609 @@
+#!/bin/bash
+# Winarchy 11: switch Omarchy between its own desktop and a Windows 11 one,
+# and the small window actions the Winarchy taskbar and shortcuts use.
+#
+#   winarchy mode windows|omarchy|status
+#   winarchy theme light|dark|auto|toggle|status
+#   winarchy show-desktop            Win + D: minimize everything, again to bring it back
+#   winarchy minimize [address]      minimize a window (the active one by default)
+#   winarchy taskmgr                 Ctrl + Shift + Esc: open Task Manager, or bring its window back
+#   winarchy desktop-indicator on|off  the numbered desktops at the bottom left of the taskbar
+#   winarchy desktop new|close       add a desktop, or close the current one
+#   winarchy open <panel> [json]     start, search, run, quicksettings, notifications, taskview, settings
+#   winarchy files [place]           File Explorer at a folder, or home, pc, trash
+#   winarchy keys                    the Windows shortcuts and what they replaced
+#   winarchy doctor                  check what Winarchy needs
+#
+# Switching modes backs up what it changes (the shell layout, the machine's
+# shell.toml, the saved workspace layouts and the theme) under
+# ~/.local/state/winarchy/omarchy-profile, and `mode omarchy` puts them back.
+
+set -uo pipefail
+
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+WSTATE=$STATE/winarchy
+MODE_FILE=$WSTATE/mode
+PROFILE=$WSTATE/omarchy-profile
+SHELL_JSON=$CONFIG/omarchy/shell.json
+SHELL_TOML=$CONFIG/omarchy/shell.toml
+LAYOUTS=$STATE/omarchy/workspace-layouts
+PREFS=$CONFIG/winarchy/settings.json
+DRY=${WINARCHY_DRY_RUN:-0}
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'winarchy: %s\n' "$*" >&2; exit 1; }
+run() { if [[ $DRY == 1 ]]; then say "would run: $*"; else "$@"; fi; }
+
+current_mode() { [[ -r $MODE_FILE ]] && tr -d '[:space:]' <"$MODE_FILE" || echo omarchy; }
+
+pref() { jq -r --arg k "$1" '.[$k] // empty' "$PREFS" 2>/dev/null; }
+set_pref() {
+  mkdir -p "$(dirname "$PREFS")"
+  local tmp; tmp=$(mktemp)
+  { [[ -s $PREFS ]] && cat "$PREFS" || echo '{}'; } | jq --arg k "$1" --argjson v "$2" '.[$k] = $v' >"$tmp" && cat "$tmp" >"$PREFS"
+  rm -f "$tmp"
+}
+
+# ------------------------------------------------------------------ theme
+theme_for() {
+  case $1 in
+    light) echo winarchy-11-light ;;
+    dark) echo winarchy-11-dark ;;
+    auto)
+      local hour light_from dark_from
+      hour=$(date +%-H)
+      light_from=$(pref lightFrom); light_from=${light_from:-7}
+      dark_from=$(pref darkFrom); dark_from=${dark_from:-19}
+      if (( hour >= light_from && hour < dark_from )); then echo winarchy-11-light; else echo winarchy-11-dark; fi ;;
+  esac
+}
+
+cmd_theme() {
+  local want=${1:-status} current
+  current=$(omarchy-theme-current 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+  case $want in
+    status) say "theme: ${current:-unknown}, appearance: $(pref appearance || true)"; return ;;
+    toggle) [[ $current == winarchy-11-dark ]] && want=light || want=dark ;;
+    light|dark|auto) ;;
+    *) die "theme takes light, dark, auto, toggle or status" ;;
+  esac
+  run set_pref appearance "\"$want\""
+  local theme; theme=$(theme_for "$want")
+  if [[ $current != "$theme" ]]; then run omarchy-theme-set "$theme"; fi
+  sync_auto_timer
+}
+
+# A user timer re-checks the time of day while the appearance is auto.
+sync_auto_timer() {
+  local unit=$CONFIG/systemd/user
+  if [[ $(pref appearance) == auto && $(current_mode) == windows ]]; then
+    [[ $DRY == 1 ]] && { say "would enable winarchy-appearance.timer"; return; }
+    mkdir -p "$unit"
+    cat >"$unit/winarchy-appearance.service" <<EOF
+[Unit]
+Description=Winarchy 11: light or dark by the time of day
+
+[Service]
+Type=oneshot
+ExecStart=$(command -v winarchy) theme auto
+EOF
+    cat >"$unit/winarchy-appearance.timer" <<EOF
+[Unit]
+Description=Winarchy 11: check light or dark every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl --user daemon-reload
+    systemctl --user enable --now winarchy-appearance.timer >/dev/null 2>&1
+  else
+    if systemctl --user is-enabled winarchy-appearance.timer >/dev/null 2>&1; then
+      run systemctl --user disable --now winarchy-appearance.timer >/dev/null 2>&1
+    fi
+  fi
+}
+
+
+# ------------------------------------------------- explorer and icons
+# In Windows mode, folders open in OpenXplorer (a Windows 11 File Explorer
+# lookalike) when it is installed, and apps use the Win11 icon theme when it
+# is installed; Omarchy mode puts Folio and Adwaita back. Both are optional.
+EXPLORER_ID=io.winspace.Development
+EXPLORER_LAYOUT=":minimize,maximize,close"
+EXPLORER_DESKTOP=${XDG_DATA_HOME:-$HOME/.local/share}/applications/$EXPLORER_ID.desktop
+QTENGINE=$CONFIG/qtengine/config.json
+
+have_explorer() { command -v openxplorer >/dev/null; }
+
+# Omarchy's scripts and panels start Folio by name (Browse photos, the Dropbox
+# panel, "files here" from a terminal), past the folder handler. In Windows
+# mode a `folio` ahead of it on PATH sends those to File Explorer; anything
+# with options (Folio's dialogs and previews) still reaches Folio itself.
+FOLIO_SHIM=$HOME/.local/bin/folio
+
+folio_shim_on() {
+  if [[ -e $FOLIO_SHIM || -L $FOLIO_SHIM ]] && ! grep -q '^# winarchy-shim' "$FOLIO_SHIM" 2>/dev/null; then
+    say "  $FOLIO_SHIM is not Winarchy's: left alone"
+    return 0
+  fi
+  [[ $DRY == 1 ]] && { say "would write $FOLIO_SHIM"; return 0; }
+  mkdir -p "$(dirname "$FOLIO_SHIM")"
+  cat >"$FOLIO_SHIM" <<'SHIM'
+#!/bin/bash
+# winarchy-shim: folders go to File Explorer while Windows mode is on.
+# Written by `winarchy mode windows`, removed by `winarchy mode omarchy`.
+# Folio itself is still there under its full path.
+real=/usr/bin/folio
+[[ -x /usr/local/bin/folio ]] && real=/usr/local/bin/folio
+[[ $(cat "${XDG_STATE_HOME:-$HOME/.local/state}/winarchy/mode" 2>/dev/null) == windows ]] || exec "$real" "$@"
+command -v openxplorer >/dev/null || exec "$real" "$@"
+(( $# )) || exec "$HOME/.local/bin/winarchy" files
+(( $# == 1 )) && [[ -e $1 ]] && exec "$HOME/.local/bin/winarchy" files "$(realpath -s -- "$1")"
+exec "$real" "$@"
+SHIM
+  chmod +x "$FOLIO_SHIM"
+}
+
+folio_shim_off() {
+  if grep -q '^# winarchy-shim' "$FOLIO_SHIM" 2>/dev/null; then run rm -f "$FOLIO_SHIM"; fi
+}
+
+# "Show in folder" in browsers and other apps asks the session bus for
+# org.freedesktop.FileManager1. These are the two files OpenXplorer's own
+# Settings > Default apps switch writes; it only answers when both hold
+# exactly this text.
+REVEAL_SERVICE=${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.FileManager1.service
+REVEAL_AUTOSTART=$CONFIG/autostart/io.winspace.FileManager1.desktop
+REVEAL_MARK='# Managed by Winspace: file-manager-integration v1'
+# Started by the bus, OpenXplorer gets its caption buttons from here.
+EXPLORER_ENV=$CONFIG/environment.d/90-winarchy-explorer.conf
+
+reload_bus() {
+  run busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+}
+
+reveal_on() {
+  [[ -x /usr/bin/winspace ]] || return 0
+  [[ $DRY == 1 ]] && { say "would make File Explorer answer Show in folder"; return 0; }
+  # The user's own override waits in the saved Omarchy setup.
+  if [[ -f $REVEAL_SERVICE ]] && ! grep -qF "$REVEAL_MARK" "$REVEAL_SERVICE"; then
+    cp -a "$REVEAL_SERVICE" "$PROFILE/FileManager1.service"
+  fi
+  mkdir -p "$(dirname "$REVEAL_SERVICE")" "$(dirname "$REVEAL_AUTOSTART")" "$(dirname "$EXPLORER_ENV")"
+  rm -f "$REVEAL_SERVICE"
+  printf '%s\n' "$REVEAL_MARK" '[D-BUS Service]' 'Name=org.freedesktop.FileManager1' \
+    'Exec=/usr/bin/winspace --filemanager-service' >"$REVEAL_SERVICE"
+  printf '%s\n' "$REVEAL_MARK" '[Desktop Entry]' 'Type=Application' \
+    'Name=Winspace Show in Folder integration' \
+    'Comment=Handle explicit file-reveal requests without opening a window at login' \
+    'Exec=/usr/bin/winspace --filemanager-service' 'Icon=io.winspace.Development' \
+    'NoDisplay=true' 'X-GNOME-Autostart-enabled=true' >"$REVEAL_AUTOSTART"
+  printf '# winarchy: Windows caption buttons in OpenXplorer\nOPENXPLORER_DECORATION_LAYOUT=%s\n' "$EXPLORER_LAYOUT" >"$EXPLORER_ENV"
+  systemctl --user set-environment "OPENXPLORER_DECORATION_LAYOUT=$EXPLORER_LAYOUT" || true
+  reload_bus
+}
+
+reveal_off() {
+  if grep -qF "$REVEAL_MARK" "$REVEAL_AUTOSTART" 2>/dev/null; then run rm -f "$REVEAL_AUTOSTART"; fi
+  if grep -qF "$REVEAL_MARK" "$REVEAL_SERVICE" 2>/dev/null; then
+    run rm -f "$REVEAL_SERVICE"
+    if [[ -f $PROFILE/FileManager1.service ]]; then run cp -a "$PROFILE/FileManager1.service" "$REVEAL_SERVICE"; fi
+  fi
+  if [[ -f $EXPLORER_ENV ]]; then
+    run rm -f "$EXPLORER_ENV"
+    run systemctl --user unset-environment OPENXPLORER_DECORATION_LAYOUT || true
+  fi
+  reload_bus
+}
+
+cmd_files() {
+  local place=${1:-home}
+  if [[ $(current_mode) == windows ]] && have_explorer; then
+    case $place in
+      home) place=$HOME ;;
+      pc) place="ox:pc" ;;
+      trash) place="trash:///" ;;
+    esac
+    # A file opens its folder with the file selected, as Folio does.
+    if [[ -f $place ]]; then
+      OPENXPLORER_DECORATION_LAYOUT=$EXPLORER_LAYOUT exec setsid omarchy-launch-app -- openxplorer --select "$place"
+    fi
+    # A window of its own each time, as Windows opens one per double-click.
+    OPENXPLORER_DECORATION_LAYOUT=$EXPLORER_LAYOUT exec setsid omarchy-launch-app -- openxplorer --new-window "$place"
+  fi
+  case $place in
+    home) place=$HOME ;;
+    pc) place=/ ;;
+    trash) place=${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files ;;
+  esac
+  exec setsid omarchy-launch-app -- folio "$place"
+}
+
+# ------------------------------------------------------------ Task Manager
+# OmaTask, built by tools/build-omatask.sh with Winarchy's patch. In Windows
+# mode it draws solid Fluent surfaces, is called Task Manager and uses the
+# Win11 app icons; without it, btop stands in as before.
+TASKMGR_DESKTOP=${XDG_DATA_HOME:-$HOME/.local/share}/applications/omatask.desktop
+TASKMGR_PRISTINE=${XDG_DATA_HOME:-$HOME/.local/share}/winarchy/omatask.desktop
+
+have_taskmgr() { command -v omatask >/dev/null 2>&1; }
+
+cmd_taskmgr() {
+  have_taskmgr || exec omarchy-launch-or-focus-tui btop
+  # One window, as on Windows: a second press brings the first one back.
+  local window address ws
+  window=$(hyprctl clients -j | jq -c '[.[] | select(.class == "omatask")][0] // empty')
+  if [[ -n $window ]]; then
+    address=$(jq -r .address <<<"$window")
+    if [[ $(jq -r .workspace.name <<<"$window") == special:minimized ]]; then
+      ws=$(active_workspace)
+      hyprctl dispatch "hl.dsp.window.move({ workspace = \"$ws\", follow = false, window = \"address:$address\" })" >/dev/null 2>&1
+    fi
+    exec hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
+  fi
+  if [[ $(current_mode) == windows ]]; then
+    export OMATASK_STYLE=fluent
+    OMATASK_ICON_THEME=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'")
+    export OMATASK_ICON_THEME
+  fi
+  exec setsid omarchy-launch-app -- omatask
+}
+
+taskmgr_on() {
+  have_taskmgr && [[ -f $TASKMGR_PRISTINE ]] || return 0
+  say "Task Manager: OmaTask"
+  [[ $DRY == 1 ]] && return 0
+  sed -e 's|^Exec=.*|Exec=winarchy taskmgr|' -e 's|^Icon=.*|Icon=utilities-system-monitor|' \
+    -e '0,/^Name=.*/s//Name=Task Manager/' \
+    "$TASKMGR_PRISTINE" >"$TASKMGR_DESKTOP"
+  printf 'X-Winarchy=1\n' >>"$TASKMGR_DESKTOP"
+}
+
+taskmgr_off() {
+  if [[ -f $TASKMGR_DESKTOP && -f $TASKMGR_PRISTINE ]] && grep -q '^X-Winarchy=1' "$TASKMGR_DESKTOP"; then
+    run cp "$TASKMGR_PRISTINE" "$TASKMGR_DESKTOP"
+  fi
+}
+
+# Light themes get the Win11 icons, dark ones Win11-dark.
+icon_theme_for_current() {
+  local name; name=$(cat "$STATE/omarchy/current/theme.name" 2>/dev/null)
+  if [[ $name == *-light ]]; then echo Win11; else echo Win11-dark; fi
+}
+
+set_icon_theme() {
+  local theme=$1
+  run gsettings set org.gnome.desktop.interface icon-theme "$theme"
+  if [[ -f $QTENGINE ]] && [[ $DRY != 1 ]]; then
+    local tmp; tmp=$(mktemp)
+    jq --arg t "$theme" '.theme.iconTheme = $t' "$QTENGINE" >"$tmp" && cat "$tmp" >"$QTENGINE"
+    rm -f "$tmp"
+  fi
+}
+
+# Runs after every theme change (Omarchy resets the icon theme to Adwaita)
+# and when Windows mode starts.
+apply_windows_look() {
+  [[ $(current_mode) == windows ]] || return 0
+  if [[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]; then
+    set_icon_theme "$(icon_theme_for_current)"
+  fi
+}
+
+explorer_on() {
+  have_explorer || return 0
+  local system=/usr/share/applications/$EXPLORER_ID.desktop
+  [[ -f $system ]] || return 0
+  say "File Explorer: OpenXplorer"
+  [[ -f $PROFILE/inode-directory ]] || { [[ $DRY == 1 ]] || xdg-mime query default inode/directory >"$PROFILE/inode-directory" 2>/dev/null; }
+  if [[ $DRY != 1 ]]; then
+    mkdir -p "$(dirname "$EXPLORER_DESKTOP")"
+    # Its own caption buttons, and Windows' name for it.
+    sed -e "s|^Exec=openxplorer|Exec=env OPENXPLORER_DECORATION_LAYOUT=$EXPLORER_LAYOUT openxplorer|" \
+        -e 's|^Exec=/usr/bin/openxplorer|Exec=env OPENXPLORER_DECORATION_LAYOUT='"$EXPLORER_LAYOUT"' /usr/bin/openxplorer|' \
+        -e '0,/^Name=.*/s//Name=File Explorer/' \
+        "$system" >"$EXPLORER_DESKTOP"
+    printf 'X-Winarchy=1\n' >>"$EXPLORER_DESKTOP"
+  fi
+  run xdg-mime default "$EXPLORER_ID.desktop" inode/directory
+  folio_shim_on
+  reveal_on
+}
+
+explorer_off() {
+  folio_shim_off
+  reveal_off
+  if [[ -f $EXPLORER_DESKTOP ]] && grep -q '^X-Winarchy=1' "$EXPLORER_DESKTOP"; then run rm -f "$EXPLORER_DESKTOP"; fi
+  local previous; previous=$(cat "$PROFILE/inode-directory" 2>/dev/null)
+  if [[ -n $previous ]]; then run xdg-mime default "$previous" inode/directory; fi
+}
+
+# ------------------------------------------------------------------- mode
+WINARCHY_PLUGINS=(winarchy.start winarchy.quicksettings winarchy.notifcenter winarchy.taskview winarchy.settings winarchy.desktop)
+
+backup_omarchy_profile() {
+  # Taken only on the way out of Omarchy mode, so it always holds the user's
+  # own setup and never a Windows-mode one.
+  run rm -rf "$PROFILE"
+  run mkdir -p "$PROFILE"
+  [[ -f $SHELL_JSON ]] && run cp -a "$SHELL_JSON" "$PROFILE/shell.json"
+  [[ -f $SHELL_TOML ]] && run cp -a "$SHELL_TOML" "$PROFILE/shell.toml"
+  if [[ -d $LAYOUTS ]]; then run cp -a "$LAYOUTS" "$PROFILE/workspace-layouts"; fi
+  local theme; theme=$(cat "$STATE/omarchy/current/theme.name" 2>/dev/null || true)
+  [[ $DRY == 1 ]] || printf '%s\n' "$theme" >"$PROFILE/theme"
+  [[ $DRY == 1 ]] || date -Is >"$PROFILE/taken"
+}
+
+# The workspace widget the Omarchy bar had (a clone of omarchy.workspaces
+# keeps its own id), else Omarchy's own.
+indicator_id() {
+  local id
+  id=$(jq -r '[.bar.layout[]?[]?.id | select(test("(^|\\.)workspaces$"))][0] // empty' "$PROFILE/shell.json" 2>/dev/null)
+  [[ -n $id && ( $id == omarchy.* || -d $CONFIG/omarchy/plugins/$id ) ]] || id=omarchy.workspaces
+  echo "$id"
+}
+
+# Off unless chosen, as on Windows; Settings > Personalization > Taskbar.
+left_section_json() {
+  if [[ $(pref desktopIndicator) == true ]]; then jq -nc --arg id "$(indicator_id)" '[{ id: $id }]'; else echo '[]'; fi
+}
+
+cmd_desktop_indicator() {
+  local on
+  case ${1:-} in
+    on) on=true ;; off) on=false ;;
+    *) die "usage: winarchy desktop-indicator on|off" ;;
+  esac
+  set_pref desktopIndicator "$on"
+  [[ $(current_mode) == windows && -f $SHELL_JSON ]] || return 0
+  local id tmp; id=$(indicator_id); tmp=$(mktemp)
+  # Taken out wherever it is, then put first in the left section when on.
+  jq --arg id "$id" --argjson on "$on" '
+    .bar.layout = ((.bar.layout // {}) | map_values(map(select(.id != $id))))
+    | if $on then .bar.layout.left = ([{ id: $id }] + (.bar.layout.left // [])) else . end
+  ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+  rm -f "$tmp"
+  say "Desktop indicator: ${1}"
+}
+
+shell_json_windows() {
+  local tmp; tmp=$(mktemp)
+  local plugins; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
+  jq --argjson ours "$plugins" --argjson left "$(left_section_json)" '
+    .bar = ((.bar // {}) + {
+      position: "bottom",
+      background: "opaque",
+      layout: ((.bar.layout // {}) + { left: $left, centerBegin: [], center: [{ id: "winarchy.taskbar" }], centerEnd: [],
+                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.tray" }] })
+    })
+    | .disabledPlugins = ((.disabledPlugins // []) | map(select(test("^winarchy") | not)))
+    | .dock = ((.dock // {}) + { visibility: "off" })
+    | .plugins = ((.plugins // []) as $p
+        | $p + ($ours | map(select(. as $id | ($p | map(.id) | index($id)) == null)) | map({ id: . })))
+  ' "$SHELL_JSON" >"$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
+  if [[ $DRY == 1 ]]; then say "would write $SHELL_JSON:"; jq -c '.bar.layout, .dock' "$tmp"; rm -f "$tmp"; return; fi
+  cat "$tmp" >"$SHELL_JSON"; rm -f "$tmp"
+}
+
+mode_windows() {
+  if [[ $(current_mode) == windows ]]; then
+    # Already on: re-apply what Winarchy adds on top (after an update).
+    explorer_on
+    taskmgr_on
+    apply_windows_look
+    run hyprctl reload >/dev/null
+    say "Windows mode was already on; File Explorer, Task Manager and icons re-applied."
+    return
+  fi
+  command -v jq >/dev/null || die "jq is needed"
+  [[ -f $SHELL_JSON ]] || die "no $SHELL_JSON: is this Omarchy?"
+  say "Backing up the Omarchy setup to $PROFILE"
+  backup_omarchy_profile
+
+  # The machine's own shell.toml wins over the theme's, so its bar sizes
+  # would keep a 26 px bar: it sits out Windows mode.
+  if [[ -f $SHELL_TOML ]]; then run rm -f "$SHELL_TOML"; fi
+
+  say "Laying out the taskbar"
+  shell_json_windows
+
+  say "Floating every workspace"
+  if [[ -d $LAYOUTS ]]; then run find "$LAYOUTS" -maxdepth 1 -name '[0-9]*.lua' -delete; fi
+  run mkdir -p "$LAYOUTS"
+  [[ $DRY == 1 ]] || printf 'o.workspace_mode({ default = "floating" })\n' >"$LAYOUTS/default.lua"
+
+  run mkdir -p "$WSTATE"
+  [[ $DRY == 1 ]] || echo windows >"$MODE_FILE"
+
+  local appearance; appearance=$(pref appearance); appearance=${appearance:-dark}
+  say "Theme: Winarchy 11 ($appearance)"
+  run omarchy-theme-set "$(theme_for "$appearance")"
+  explorer_on
+  taskmgr_on
+  apply_windows_look
+  sync_auto_timer
+  run hyprctl reload >/dev/null
+  say "Windows mode is on. 'winarchy mode omarchy' goes back."
+}
+
+mode_omarchy() {
+  [[ $(current_mode) == windows ]] || { say "Already in Omarchy mode."; return; }
+  [[ -d $PROFILE ]] || die "no saved Omarchy setup in $PROFILE"
+  say "Restoring the Omarchy setup from $PROFILE"
+  [[ -f $PROFILE/shell.json ]] && run cp -a "$PROFILE/shell.json" "$SHELL_JSON"
+  [[ -f $PROFILE/shell.toml ]] && run cp -a "$PROFILE/shell.toml" "$SHELL_TOML"
+  if [[ -d $PROFILE/workspace-layouts ]]; then
+    run rm -rf "$LAYOUTS"
+    run cp -a "$PROFILE/workspace-layouts" "$LAYOUTS"
+  else
+    run rm -f "$LAYOUTS/default.lua"
+  fi
+  [[ $DRY == 1 ]] || echo omarchy >"$MODE_FILE"
+  explorer_off
+  taskmgr_off
+  # Omarchy's own icons; its theme switch below sets them too.
+  set_icon_theme Adwaita
+  sync_auto_timer
+  local theme; theme=$(cat "$PROFILE/theme" 2>/dev/null)
+  if [[ -n $theme ]]; then run omarchy-theme-set "$theme"; fi
+  run hyprctl reload >/dev/null
+  say "Omarchy mode is back."
+}
+
+cmd_mode() {
+  case ${1:-status} in
+    windows) mode_windows ;;
+    omarchy) mode_omarchy ;;
+    status) current_mode ;;
+    *) die "mode takes windows, omarchy or status" ;;
+  esac
+}
+
+# ---------------------------------------------------------------- windows
+active_address() { hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty'; }
+active_workspace() { hyprctl activeworkspace -j | jq -r '.id'; }
+
+minimize() {
+  local address=${1:-$(active_address)} ws
+  [[ $address =~ ^(0x)?[0-9a-fA-F]+$ ]] || return 0
+  [[ $address == 0x* ]] || address=0x$address
+  ws=$(hyprctl clients -j | jq -r --arg a "$address" '.[] | select(.address == $a) | .workspace.id')
+  [[ -n $ws && $ws -ge 1 ]] || return 0
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$ws\", window = \"address:$address\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$address\" })" >/dev/null
+}
+
+# Win + D: everything on this desktop goes down, and the next press brings
+# back exactly those windows if nothing else was opened in between.
+show_desktop() {
+  local ws file list
+  ws=$(active_workspace)
+  file=$WSTATE/show-desktop-$ws
+  mkdir -p "$WSTATE"
+  list=$(hyprctl clients -j | jq -r --argjson ws "$ws" '[.[] | select(.workspace.id == $ws and .mapped)] | map(.address) | .[]')
+  if [[ -z $list && -s $file ]]; then
+    while read -r address; do
+      hyprctl dispatch "hl.dsp.window.move({ workspace = \"$ws\", follow = false, window = \"address:$address\" })" >/dev/null 2>&1
+      hyprctl dispatch "hl.dsp.window.tag({ tag = \"-omarchy-minimized-from-$ws\", window = \"address:$address\" })" >/dev/null 2>&1
+    done <"$file"
+    rm -f "$file"
+    return
+  fi
+  printf '%s\n' "$list" | sed '/^$/d' >"$file"
+  while read -r address; do [[ -n $address ]] && minimize "$address"; done <<<"$list"
+}
+
+desktop() {
+  local ws block
+  ws=$(active_workspace)
+  block=$(( (ws - 1) / 10 * 10 + 1 ))
+  case ${1:-} in
+    new)
+      local highest
+      highest=$(hyprctl workspaces -j | jq --argjson b "$block" '[.[] | select(.id >= $b and .id < $b + 10) | .id] | max')
+      (( highest < block + 9 )) && hyprctl dispatch "hl.dsp.focus({ workspace = \"$((highest + 1))\" })" >/dev/null ;;
+    close)
+      local target=$(( ws > block ? ws - 1 : ws + 1 ))
+      hyprctl clients -j | jq -r --argjson ws "$ws" '.[] | select(.workspace.id == $ws) | .address' | while read -r a; do
+        hyprctl dispatch "hl.dsp.window.move({ workspace = \"$target\", follow = false, window = \"address:$a\" })" >/dev/null
+      done
+      hyprctl dispatch "hl.dsp.focus({ workspace = \"$target\" })" >/dev/null ;;
+    *) die "desktop takes new or close" ;;
+  esac
+}
+
+open_panel() {
+  local id payload
+  case ${1:-} in
+    start) id=winarchy.start; payload='{"mode":"start"}' ;;
+    search) id=winarchy.start; payload='{"mode":"search"}' ;;
+    run) id=winarchy.start; payload='{"mode":"run"}' ;;
+    quicksettings|quick-settings) id=winarchy.quicksettings; payload='{}' ;;
+    notifications|calendar) id=winarchy.notifcenter; payload='{}' ;;
+    taskview|task-view) id=winarchy.taskview; payload='{}' ;;
+    settings) id=winarchy.settings; payload='{}' ;;
+    *) die "open takes start, search, run, quicksettings, notifications, taskview or settings" ;;
+  esac
+  omarchy-shell shell toggle "$id" "${2:-$payload}"
+}
+
+keys() {
+  cat <<'EOF'
+Windows mode shortcuts (Omarchy mode keeps Omarchy's own):
+
+  Win                 Start                      was: nothing
+  Win + S / Win + Q   Search                     was: scratchpad / -
+  Win + R             Run                        was: -
+  Win + E             File Explorer (Folio)      was: -
+  Win + I             Settings                   was: switch input language
+  Win + A             Quick Settings             was: select all (Ctrl + A still selects all)
+  Win + N             Notifications, calendar    was: -
+  Win + D             Show desktop               was: agent dialogue
+  Win + L             Lock                       was: cycle workspace layout (now Win + Alt + L)
+  Win + Tab           Task View                  was: next workspace / app switcher
+  Win + arrows        Snap, maximize, restore    was: move focus
+  Win + M             Minimize window            was: minimize to the dock
+  Win + Ctrl + ←/→    Previous / next desktop    was: grouped window focus
+  Win + Ctrl + D      New desktop                was: display settings
+  Win + Ctrl + F4     Close desktop              was: -
+  Win + Shift + S     Screenshot a region        was: Google Maps
+  Alt + F4            Close window               was: -
+  Ctrl + Shift + Esc  Task Manager (btop)        was: -
+
+Kept from Omarchy on keys Windows leaves free:
+  Win + Alt + L       Tile or float this workspace
+  Win + Ctrl + Space  Omarchy menu
+  Win + Ctrl + S      Scratchpad
+  Win + T             Tile or float this window
+  Win + V             Clipboard history (unchanged)
+  Win + C / Win + X   Universal copy / cut (unchanged; Windows uses them for Copilot and the quick links menu,
+                      which is a right click on Start here)
+EOF
+}
+
+doctor() {
+  local ok=1
+  check() { if eval "$2" >/dev/null 2>&1; then say "  ok    $1"; else say "  MISSING  $1${3:+  ($3)}"; ok=0; fi; }
+  say "Winarchy 11 doctor"
+  check "Omarchy 4.6 or later" '[[ $(omarchy-version 2>/dev/null | cut -d. -f1-2 | tr -d v) > 4.5 ]]' "omarchy update"
+  check "Hyprland Lua config" '[[ -f $CONFIG/hypr/hyprland.lua ]]'
+  check "Winarchy hook in hyprland.lua" 'grep -q "hypr.winarchy" "$CONFIG/hypr/hyprland.lua"' "run install.sh"
+  check "Omarchy titlebars" '[[ -f /usr/lib/omarchy-hyprland-titlebars/titlebars.so ]]'
+  check "jq" 'command -v jq'
+  check "fd (file search)" 'command -v fd' "omarchy pkg add fd"
+  check "Inter font (or Segoe UI Variable)" 'fc-list : family | grep -iE "Inter|Segoe UI Variable" >/dev/null' "omarchy pkg add inter-font"
+  for p in winarchy-common winarchy.taskbar winarchy.tray "${WINARCHY_PLUGINS[@]}"; do
+    check "plugin $p" '[[ -e $CONFIG/omarchy/plugins/$p ]]'
+  done
+  check "theme winarchy-11-light" '[[ -e $CONFIG/omarchy/themes/winarchy-11-light ]]'
+  check "theme winarchy-11-dark" '[[ -e $CONFIG/omarchy/themes/winarchy-11-dark ]]'
+  check "OpenXplorer (File Explorer, optional)" 'command -v openxplorer' "tools/build-openxplorer.sh"
+  check "OmaTask (Task Manager, optional)" 'command -v omatask' "tools/build-omatask.sh"
+  check "Win11 icon theme (optional)" '[[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]' "yay -S win11-icon-theme-git"
+  check "theme-set hook" '[[ -x $CONFIG/omarchy/hooks/theme-set.d/winarchy ]]' "run install.sh"
+  check "Window Zones (drag snapping, optional)" '[[ -e $CONFIG/omarchy/plugins/io.github.derjungeherr.window-zones ]]' "omarchy plugin add https://github.com/DerJungeHerr/omarchy-window-zones --enable"
+  say "mode: $(current_mode)"
+  (( ok )) || return 1
+}
+
+case ${1:-} in
+  mode) shift; cmd_mode "$@" ;;
+  theme) shift; cmd_theme "$@" ;;
+  show-desktop) show_desktop ;;
+  minimize) shift; minimize "${1:-}" ;;
+  desktop) shift; desktop "$@" ;;
+  open) shift; open_panel "$@" ;;
+  files) shift; cmd_files "$@" ;;
+  taskmgr) cmd_taskmgr ;;
+  desktop-indicator) shift; cmd_desktop_indicator "$@" ;;
+  theme-hook) apply_windows_look ;;
+  keys) keys ;;
+  doctor) doctor ;;
+  ""|-h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (winarchy --help)" ;;
+esac

@@ -1,0 +1,141 @@
+# Winarchy 11 shell surfaces. Replaces Omarchy's generated shell.toml so the
+# bar becomes a 48px Windows 11 taskbar and every flyout reads as a Fluent
+# acrylic surface: translucent, fine border, no accent outline.
+
+[bar]
+background       = "#1C1C1C"
+background-alpha = 0.86
+text             = "#F5F5F5"
+active           = "#FF99A4"
+# A 48px taskbar at 100% scaling, independent of the font size.
+scale-with-font  = false
+size-horizontal  = 48
+size-vertical    = 48
+icon-size        = 16
+icon-canvas      = 20
+icon-font        = 16
+icon-slot        = 40
+status-slot      = 32
+
+[hyprland]
+active-border            = "#FFFFFF"
+active-border-foreground = "#FFFFFF"
+
+[controls]
+normal-color        = "#F5F5F5"
+normal-fill-alpha   = 0.04
+normal-border       = "#F5F5F5"
+normal-border-width = 1
+normal-border-alpha = 0.10
+hover-cursor-color        = "#F5F5F5"
+hover-cursor-fill-alpha   = 0.06
+hover-cursor-border       = "#F5F5F5"
+hover-cursor-border-width = 1
+hover-cursor-border-alpha = 0.10
+focus-color        = "#60CDFF"
+focus-fill-alpha   = 0.06
+focus-border       = "#60CDFF"
+focus-border-width = 1
+focus-border-alpha = 0.9
+selected-color        = "#60CDFF"
+selected-fill-alpha   = 0.14
+selected-border       = "#60CDFF"
+selected-border-width = 0
+selected-border-alpha = 1.0
+pressed-fill-alpha   = 0.10
+selection-fill-alpha = 0.30
+
+[spacing]
+scale = 1.0
+scale-with-font = true
+control-height = 32
+popup-row-height = 36
+panel-padding = 16
+popup-padding = 12
+
+[font]
+base-size = 12
+
+[popups]
+background       = "#2C2C2C"
+background-alpha = 0.94
+text             = "#F5F5F5"
+border           = "#FFFFFF"
+border-alpha     = 0.09
+border-width     = 1
+
+[tooltip]
+background       = "#2C2C2C"
+background-alpha = 0.98
+text             = "#F5F5F5"
+border           = "#FFFFFF"
+border-alpha     = 0.09
+
+[notifications]
+background       = "#2C2C2C"
+background-alpha = 0.96
+text             = "#F5F5F5"
+border           = "#FFFFFF"
+border-alpha     = 0.09
+border-width     = 1
+countdown        = "#60CDFF"
+
+[launcher]
+background                = "#2C2C2C"
+background-alpha          = 0.94
+text                      = "#F5F5F5"
+border                    = "#FFFFFF"
+border-alpha              = 0.09
+scrim                     = "#1C1C1C"
+scrim-alpha               = 0.0
+selected-background       = "#F5F5F5"
+selected-background-alpha = 0.06
+selected-text             = "#F5F5F5"
+selected-border           = "#FFFFFF"
+selected-border-alpha     = 0.0
+
+[menu]
+background                = "#2C2C2C"
+background-alpha          = 0.96
+text                      = "#F5F5F5"
+border                    = "#FFFFFF"
+border-alpha              = 0.09
+scrim                     = "#1C1C1C"
+scrim-alpha               = 0.0
+selected-background       = "#F5F5F5"
+selected-background-alpha = 0.06
+selected-text             = "#F5F5F5"
+selected-border           = "#FFFFFF"
+selected-border-alpha     = 0.0
+
+[polkit]
+background       = "#2C2C2C"
+background-alpha = 1.0
+text             = "#F5F5F5"
+text-error       = "#FF99A4"
+border           = "#FFFFFF"
+border-error     = "#FF99A4"
+border-alpha     = 0.09
+scrim            = "#000000"
+scrim-alpha      = 0.3
+accent           = "#60CDFF"
+
+[lock]
+background       = "#2C2C2C"
+background-alpha = 0.7
+text             = "#F5F5F5"
+placeholder      = "#9A9A9A"
+text-error       = "#FF99A4"
+border           = "#FFFFFF"
+border-active    = "#60CDFF"
+border-error     = "#FF99A4"
+border-alpha     = 0.5
+selection        = "#60CDFF"
+selection-alpha  = 0.45
+
+[image-picker]
+text                    = "#F5F5F5"
+selected-border         = "#60CDFF"
+selected-border-alpha   = 1.0
+unselected-border       = "#F5F5F5"
+unselected-border-alpha = 0.18

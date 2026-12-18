@@ -1,0 +1,38 @@
+# Winarchy 11 Dark: Windows 11 dark mode, after the Fluent Design tokens.
+# Deep charcoal (#202020) rather than black, elevated surfaces a step lighter.
+mode = "dark"
+
+accent = "#60CDFF"
+selection = "#264F78"
+selection_foreground = "#FFFFFF"
+muted = "#B5B5B5"
+
+background = "#202020"
+dark_background = "#272727"
+darker_background = "#1C1C1C"
+lighter_background = "#323232"
+
+foreground = "#F5F5F5"
+dark_foreground = "#B5B5B5"
+light_foreground = "#FFFFFF"
+bright_foreground = "#FFFFFF"
+
+# Windows Terminal "Campbell"-style colors.
+red = "#E74856"
+yellow = "#F9F1A5"
+orange = "#F7630C"
+green = "#6CCB5F"
+cyan = "#3A96DD"
+blue = "#3B78FF"
+magenta = "#B4009E"
+brown = "#C19C00"
+
+bright_red = "#FF99A4"
+bright_yellow = "#FCE100"
+bright_green = "#9FE58F"
+bright_cyan = "#61D6D6"
+bright_blue = "#60CDFF"
+bright_magenta = "#E19EE0"
+
+hyprland_active_border = "rgba(ffffff2e)"
+hyprland_inactive_border = "rgba(ffffff14)"

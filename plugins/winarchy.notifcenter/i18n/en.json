@@ -1,0 +1,18 @@
+{
+  "notifications": "Notifications",
+  "clearAll": "Clear all",
+  "noNew": "No new notifications",
+  "dndOn": "Do not disturb is on",
+  "dndHint": "You'll only see urgent notifications",
+  "dndTooltip": "Do not disturb",
+  "clearGroup": "Clear notifications from %1",
+  "dismiss": "Dismiss",
+  "now": "Now",
+  "today": "Today",
+  "collapse": "Collapse calendar",
+  "expand": "Expand calendar",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "minutes": { "one": "%1 minute ago", "other": "%1 minutes ago" },
+  "hours": { "one": "%1 hour ago", "other": "%1 hours ago" }
+}

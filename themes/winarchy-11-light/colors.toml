@@ -1,0 +1,39 @@
+# Winarchy 11 Light: Windows 11 light mode, after the Fluent Design tokens.
+# Mica background #F3F3F3, cards #FFFFFF, Windows accent blue.
+mode = "light"
+
+accent = "#0067C0"
+selection = "#CCE4F7"
+selection_foreground = "#1B1B1B"
+muted = "#606060"
+
+background = "#F3F3F3"
+dark_background = "#FFFFFF"
+darker_background = "#F9F9F9"
+lighter_background = "#E5E5E5"
+
+foreground = "#1B1B1B"
+dark_foreground = "#606060"
+light_foreground = "#2B2B2B"
+bright_foreground = "#000000"
+
+# Windows Terminal "Campbell"-style colors, darkened for a light background.
+red = "#C42B1C"
+yellow = "#9D5D00"
+orange = "#CA5010"
+green = "#0F7B0F"
+cyan = "#007C89"
+blue = "#0067C0"
+magenta = "#881798"
+brown = "#8E562E"
+
+bright_red = "#D13438"
+bright_yellow = "#986F0B"
+bright_green = "#107C10"
+bright_cyan = "#038387"
+bright_blue = "#0078D4"
+bright_magenta = "#B4009E"
+
+# Thin, understated window borders: darker when focused.
+hyprland_active_border = "rgba(00000040)"
+hyprland_inactive_border = "rgba(0000001f)"

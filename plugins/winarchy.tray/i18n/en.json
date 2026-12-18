@@ -1,0 +1,12 @@
+{
+  "hidden": "Show hidden icons",
+  "network": "%1\nInternet access",
+  "noNetwork": "Not connected",
+  "volume": "Speakers: %1%",
+  "muted": "Speakers: muted",
+  "battery": "Battery: %1% remaining",
+  "batteryCharging": "Battery: %1%, charging",
+  "showDesktop": "Show desktop",
+  "notifications": "%1 new notifications",
+  "noTrayItems": "No hidden icons"
+}

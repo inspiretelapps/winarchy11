@@ -1,0 +1,217 @@
+From 3d0259143e754f3f4386c8e3b52e01d2015088ba Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Fri, 18 Dec 2026 13:29:49 +0200
+Subject: [PATCH 1/4] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
+ caption layout
+
+---
+ native/crates/ox-app/src/application.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/native/crates/ox-app/src/application.rs b/native/crates/ox-app/src/application.rs
+index 87e59e13..d7dc5275 100644
+--- a/native/crates/ox-app/src/application.rs
++++ b/native/crates/ox-app/src/application.rs
+@@ -190,6 +190,14 @@ mod imp {
+             }
+             crate::startup_trace::mark("startup");
+             self.parent_startup();
++            // Winarchy (local patch): a desktop that hides every app's
++            // caption buttons (Hyprland's empty `button-layout`) can still
++            // give OpenXplorer its own, Windows' way, through this variable.
++            if let Ok(layout) = std::env::var("OPENXPLORER_DECORATION_LAYOUT") {
++                if let Some(settings) = gtk::Settings::default() {
++                    settings.set_gtk_decoration_layout(Some(&layout));
++                }
++            }
+             app.name_for_the_desktop();
+             if let Some(state) = AppState::new(app.upcast_ref(), Settings::open_default()) {
+                 self.state.set(state).expect("GTK starts an application once");
+-- 
+2.56.1
+
+
+From a8f304a65aa6bda35ceab5390d57bf7b6672487c Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Fri, 18 Dec 2026 13:53:41 +0200
+Subject: [PATCH 2/4] Local: open the app's own pages (ox:pc, trash:///) from
+ the command line
+
+---
+ .../crates/ox-app/src/application/command_line.rs   | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/native/crates/ox-app/src/application/command_line.rs b/native/crates/ox-app/src/application/command_line.rs
+index b40f4628..8ab9fc8e 100644
+--- a/native/crates/ox-app/src/application/command_line.rs
++++ b/native/crates/ox-app/src/application/command_line.rs
+@@ -13,7 +13,7 @@
+ use gtk::gio;
+ use gtk::glib;
+ use gtk::prelude::*;
+-use ox_core::location::{normalise, LocationError};
++use ox_core::location::{normalise, LocationError, VirtualPlace};
+ use ox_core::network::outside_location;
+ 
+ /// A command-line option the application registers, as `CLI_OPTIONS`
+@@ -159,8 +159,15 @@ impl CommandRequest {
+                     true
+                 }
+             })
+-            .map(|argument| command_line.create_file_for_arg(argument))
+-            .map(|file| normalise(&file.uri()))
++            .map(|argument| {
++                // Winarchy (local patch): the app's own pages, such as
++                // `ox:pc` (This PC) and `trash:///` (Recycle Bin), open from
++                // the command line too, so desktop icons can name them.
++                if let Some(place) = argument.to_str().and_then(VirtualPlace::from_uri) {
++                    return Ok(place.uri().to_string());
++                }
++                normalise(&command_line.create_file_for_arg(argument).uri())
++            })
+             .collect::<Result<Vec<_>, _>>()?;
+         Self::from_options(|option| options.contains(option.name()), locations)
+     }
+-- 
+2.56.1
+
+
+From 54ed9a70de1b79a6fcbee5a7d03e5a0880f34265 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Fri, 18 Dec 2026 13:59:46 +0200
+Subject: [PATCH 3/4] Local: accept the app's own pages in the launching
+ process's check too
+
+---
+ native/crates/ox-app/src/application.rs | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/native/crates/ox-app/src/application.rs b/native/crates/ox-app/src/application.rs
+index d7dc5275..d96bf84d 100644
+--- a/native/crates/ox-app/src/application.rs
++++ b/native/crates/ox-app/src/application.rs
+@@ -478,8 +478,14 @@ fn check_command_line(arguments: &[String]) -> Result<(), CommandLineError> {
+     let resolved = parsed
+         .locations
+         .iter()
+-        .map(gio::File::for_commandline_arg)
+-        .map(|file| ox_core::location::normalise(&file.uri()))
++        .map(|argument| {
++            // Winarchy (local patch): the app's own pages pass, as in
++            // `CommandRequest::from_command_line`.
++            if let Some(place) = ox_core::location::VirtualPlace::from_uri(argument) {
++                return Ok(place.uri().to_string());
++            }
++            ox_core::location::normalise(&gio::File::for_commandline_arg(argument).uri())
++        })
+         .collect::<Result<Vec<_>, _>>()?;
+     CommandRequest::from_options(has_option, resolved).map(drop)
+ }
+-- 
+2.56.1
+
+
+From 15e5f8e88cc0a607b3408d07b6070b920207cd52 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Fri, 18 Dec 2026 21:18:57 +0200
+Subject: [PATCH 4/4] Local: Set as desktop background in a picture's
+ right-click menu
+
+Uses Omarchy's omarchy-theme-bg-set where it is installed, for the command
+bar's Set as background too: Hyprland has no Wallpaper portal.
+---
+ .../crates/ox-app/src/window/context_menu.rs  | 16 +++++++++
+ native/crates/ox-app/src/window/gallery.rs    | 36 +++++++++++++++++++
+ 2 files changed, 52 insertions(+)
+
+diff --git a/native/crates/ox-app/src/window/context_menu.rs b/native/crates/ox-app/src/window/context_menu.rs
+index ceb7c9ef..15abec89 100644
+--- a/native/crates/ox-app/src/window/context_menu.rs
++++ b/native/crates/ox-app/src/window/context_menu.rs
+@@ -223,6 +223,22 @@ impl BrowserWindow {
+             entries.append(&mut menu.entries);
+             menu.entries = entries;
+         }
++        // Winarchy (local patch): Set as desktop background right after Open,
++        // as Windows lists it on a picture. Gallery's compact menu has its own.
++        let place = self.command_facts().folder;
++        let listed = style == MenuStyle::Compact && self.shows_gallery();
++        if !listed && !place.is_recycle_bin && !place.is_zip && self.offers_set_as_background() {
++            let at = menu.entries.len().min(1);
++            menu.entries.insert(
++                at,
++                super::menu_popover::MenuItem::new(
++                    ox_core::i18n::gettext_static("Set as desktop background"),
++                    crate::icons::Icon::SetAsBackground,
++                    WindowAction::SetAsBackground,
++                )
++                .into(),
++            );
++        }
+         let mut extras = Vec::new();
+         // Service actions run programs on files: the Recycle Bin's items
+         // and those inside a ZIP (ARC-026) are not files they can open.
+diff --git a/native/crates/ox-app/src/window/gallery.rs b/native/crates/ox-app/src/window/gallery.rs
+index fcc689a9..90e8c783 100644
+--- a/native/crates/ox-app/src/window/gallery.rs
++++ b/native/crates/ox-app/src/window/gallery.rs
+@@ -40,6 +40,12 @@ use crate::settings_store::Change;
+ /// The Collection choice that shows every folder of the collection.
+ const ALL_FOLDERS: &str = "all";
+ 
++/// Winarchy (local patch): Omarchy's command that sets the background, where
++/// it is installed.
++fn desktop_wallpaper_program() -> Option<std::path::PathBuf> {
++    glib::find_program_in_path("omarchy-theme-bg-set")
++}
++
+ /// Gallery's sort: the date taken, newest first.
+ const GALLERY_SORT: SortState = SortState {
+     by: SortBy::Role(SortRole::Taken),
+@@ -234,6 +240,15 @@ impl BrowserWindow {
+         }
+     }
+ 
++    /// Winarchy (local patch): whether a picture's right-click menu offers
++    /// Set as desktop background: one picture is selected, and this desktop
++    /// has a way to set it.
++    pub(super) fn offers_set_as_background(&self) -> bool {
++        !self.is_picking()
++            && self.selected_pictures().len() == 1
++            && (desktop_wallpaper_program().is_some() || self.wallpaper_portal().is_some())
++    }
++
+     /// Set as background: hands the one selected picture to the desktop's
+     /// Wallpaper portal, which shows its preview and asks the user; a
+     /// failure says why.
+@@ -242,6 +257,27 @@ impl BrowserWindow {
+         let [path] = pictures.as_slice() else {
+             return;
+         };
++        if let Some(program) = desktop_wallpaper_program() {
++            // Winarchy (local patch): Omarchy's own command, as Hyprland
++            // has no Wallpaper portal.
++            let flags = gio::SubprocessFlags::STDERR_PIPE;
++            let started = gio::Subprocess::newv(&[program.as_os_str(), path.as_os_str()], flags);
++            let window = self.downgrade();
++            glib::spawn_future_local(async move {
++                let failure = match started {
++                    Ok(process) => match process.communicate_utf8_future(None).await {
++                        Ok(_) if process.is_successful() => return,
++                        Ok((_, message)) => message.map(String::from).unwrap_or_default(),
++                        Err(error) => error.to_string(),
++                    },
++                    Err(error) => error.to_string(),
++                };
++                if let Some(window) = window.upgrade() {
++                    window.show_result_dialog(&ox_core::i18n::gettext("Set as background"), failure.trim());
++                }
++            });
++            return;
++        }
+         let Some(portal) = self.wallpaper_portal() else {
+             self.show_result_dialog(
+                 &ox_core::i18n::gettext("Set as background"),
+-- 
+2.56.1
+

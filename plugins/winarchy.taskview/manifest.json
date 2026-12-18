@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "winarchy.taskview",
+  "name": "Winarchy Task View",
+  "version": "0.1.0",
+  "author": "Winarchy 11",
+  "description": "Windows 11 style Task View: live window thumbnails and virtual desktops on Omarchy workspaces",
+  "kinds": ["overlay"],
+  "entryPoints": { "overlay": "TaskView.qml" }
+}

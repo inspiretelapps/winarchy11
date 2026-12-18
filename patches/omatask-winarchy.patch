@@ -1,0 +1,490 @@
+From b0e1dad5cb6725d5713f22dfac4d09613bfc1d59 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Fri, 18 Dec 2026 15:45:01 +0200
+Subject: [PATCH] Winarchy: app icons, Fluent surfaces, light mode, ARM core
+ count
+
+- Processes: each app shows its own icon from the icon theme (Icon= of its
+  .desktop file, through an image://icon provider) instead of a letter tile.
+- OMATASK_STYLE=fluent: solid Windows 11-style surfaces, numbers in the UI
+  font, the window titled Task Manager. OMATASK_ICON_THEME picks the icon theme.
+- Light themes get Material's light controls instead of always dark ones.
+- Cores: counted from the sysfs CPU topology when /proc/cpuinfo has no core
+  ids, as on ARM (it showed 0 on an Apple M4).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ActionButton.qml    |  2 +-
+ src/ConfirmDialog.qml   |  2 +-
+ src/FilterField.qml     |  2 +-
+ src/HelpOverlay.qml     |  2 +-
+ src/Main.qml            |  6 +++---
+ src/NavRail.qml         |  2 +-
+ src/PerformancePage.qml |  2 +-
+ src/ProcessesPage.qml   | 13 ++++++++++++-
+ src/Segmented.qml       |  2 +-
+ src/ServicesPage.qml    |  4 ++--
+ src/StatusStrip.qml     |  2 +-
+ src/Style.qml           | 15 ++++++++++-----
+ src/Toggle.qml          |  2 +-
+ src/UsageGraph.qml      |  4 ++--
+ src/main.cpp            | 28 ++++++++++++++++++++++++++++
+ src/processmodel.cpp    | 25 +++++++++++++++++++++----
+ src/processmodel.h      |  7 +++++--
+ src/sysmonitor.cpp      | 11 +++++++++++
+ 18 files changed, 103 insertions(+), 28 deletions(-)
+
+diff --git a/src/ActionButton.qml b/src/ActionButton.qml
+index b838e80..46551eb 100644
+--- a/src/ActionButton.qml
++++ b/src/ActionButton.qml
+@@ -20,7 +20,7 @@ Rectangle {
+     radius: ui.rMed
+     opacity: enabled ? 1 : 0.4
+     border.width: kind === "normal" ? 1 : 0
+-    border.color: theme.colors.border
++    border.color: ui.border
+     color: {
+         if (kind === "primary") return mouse.pressed ? Qt.darker(theme.accent, 1.15) : hover.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+         if (kind === "danger") return Qt.alpha(theme.colors.red, mouse.pressed ? 0.34 : hover.hovered ? 0.26 : 0.16)
+diff --git a/src/ConfirmDialog.qml b/src/ConfirmDialog.qml
+index c9f09a8..12d4f45 100644
+--- a/src/ConfirmDialog.qml
++++ b/src/ConfirmDialog.qml
+@@ -24,7 +24,7 @@ Popup {
+     background: Rectangle {
+         radius: ui.rLarge
+         color: ui.cardSolid
+-        border.color: theme.colors.border
++        border.color: ui.border
+     }
+     Overlay.modal: Rectangle { color: Qt.alpha(theme.colors.darkerBackground, 0.6) }
+ 
+diff --git a/src/FilterField.qml b/src/FilterField.qml
+index 6e1f8bd..b046e50 100644
+--- a/src/FilterField.qml
++++ b/src/FilterField.qml
+@@ -20,7 +20,7 @@ Item {
+         height: ui.control
+         radius: ui.rMed
+         color: ui.card
+-        border.color: input.activeFocus ? theme.accent : theme.colors.border
++        border.color: input.activeFocus ? theme.accent : ui.border
+     }
+ 
+     function forceActiveFocus() { input.forceActiveFocus(); input.selectAll() }
+diff --git a/src/HelpOverlay.qml b/src/HelpOverlay.qml
+index 0f8c8ab..3631971 100644
+--- a/src/HelpOverlay.qml
++++ b/src/HelpOverlay.qml
+@@ -37,7 +37,7 @@ Rectangle {
+         height: content.implicitHeight + 2 * ui.xl
+         radius: ui.rLarge
+         color: ui.cardSolid
+-        border.color: theme.colors.border
++        border.color: ui.border
+ 
+         ColumnLayout {
+             id: content
+diff --git a/src/Main.qml b/src/Main.qml
+index f3feac4..f1f400e 100644
+--- a/src/Main.qml
++++ b/src/Main.qml
+@@ -10,10 +10,10 @@ ApplicationWindow {
+     minimumWidth: 640
+     minimumHeight: 520
+     visible: true
+-    title: "OmaTask"
++    title: fluent ? qsTr("Task Manager") : "OmaTask"
+     color: ui.window
+ 
+-    Material.theme: Material.Dark
++    Material.theme: ui.light ? Material.Light : Material.Dark
+     Material.accent: theme.accent
+     Material.background: theme.colors.background
+     Material.foreground: theme.colors.foreground
+@@ -22,7 +22,7 @@ ApplicationWindow {
+ 
+     Style { id: ui }
+ 
+-    readonly property string mono: "monospace"
++    readonly property string mono: fluent ? Qt.application.font.family : "monospace"
+     readonly property string iconFont: "JetBrainsMono Nerd Font"
+     property bool helpVisible: false
+     property alias page: rail.currentIndex
+diff --git a/src/NavRail.qml b/src/NavRail.qml
+index ab35f43..5507f74 100644
+--- a/src/NavRail.qml
++++ b/src/NavRail.qml
+@@ -15,7 +15,7 @@ Rectangle {
+         anchors.right: parent.right
+         width: 1
+         height: parent.height
+-        color: theme.colors.border
++        color: ui.border
+     }
+ 
+     component RailButton: Rectangle {
+diff --git a/src/PerformancePage.qml b/src/PerformancePage.qml
+index 2ed4681..334c05d 100644
+--- a/src/PerformancePage.qml
++++ b/src/PerformancePage.qml
+@@ -282,7 +282,7 @@ FocusScope {
+                                     height: noteText.implicitHeight + 28
+                                     radius: Math.min(8, theme.radius)
+                                     color: Qt.alpha(theme.colors.darkerBackground, 0.9)
+-                                    border.color: theme.colors.border
++                                    border.color: ui.border
+                                     Label {
+                                         id: noteText
+                                         anchors.centerIn: parent
+diff --git a/src/ProcessesPage.qml b/src/ProcessesPage.qml
+index 81c9280..90ad2bc 100644
+--- a/src/ProcessesPage.qml
++++ b/src/ProcessesPage.qml
+@@ -191,7 +191,7 @@ FocusScope {
+                             HeaderCell { visible: page.showDisk; Layout.preferredWidth: page.numberWidth; title: qsTr("Disk"); column: "disk" }
+                             HeaderCell { visible: page.showGpu; Layout.preferredWidth: page.numberWidth - 16; title: qsTr("GPU"); column: "gpu" }
+                         }
+-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.colors.border }
++                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: ui.border }
+                     }
+ 
+                     ListView {
+@@ -213,6 +213,7 @@ FocusScope {
+                             required property int kind
+                             required property string key
+                             required property string name
++                            required property string icon
+                             required property string command
+                             required property int pid
+                             required property double cpu
+@@ -303,7 +304,17 @@ FocusScope {
+                                         color: theme.colors.mutedForeground
+                                         TapHandler { onTapped: processes.toggle(row.key) }
+                                     }
++                                    Image {
++                                        id: appIcon
++                                        visible: row.icon.length > 0 && status === Image.Ready
++                                        Layout.preferredWidth: 22; Layout.preferredHeight: 22
++                                        sourceSize: Qt.size(44, 44)
++                                        source: row.icon.length ? "image://icon/" + row.icon : ""
++                                        asynchronous: true
++                                        smooth: true
++                                    }
+                                     Rectangle {
++                                        visible: !appIcon.visible
+                                         width: 22; height: 22
+                                         radius: row.depth > 0 ? ui.rSmall : Math.min(6, theme.radius + 2)
+                                         color: row.depth > 0 ? ui.raised : Qt.alpha(theme.accent, 0.18)
+diff --git a/src/Segmented.qml b/src/Segmented.qml
+index 854e933..9a172d3 100644
+--- a/src/Segmented.qml
++++ b/src/Segmented.qml
+@@ -13,7 +13,7 @@ Rectangle {
+     implicitWidth: row.implicitWidth + 6
+     radius: ui.rMed
+     color: ui.card
+-    border.color: theme.colors.border
++    border.color: ui.border
+ 
+     RowLayout {
+         id: row
+diff --git a/src/ServicesPage.qml b/src/ServicesPage.qml
+index 45ad2f7..c2b432d 100644
+--- a/src/ServicesPage.qml
++++ b/src/ServicesPage.qml
+@@ -106,7 +106,7 @@ FocusScope {
+                         Label { Layout.preferredWidth: 130; text: qsTr("Status").toUpperCase(); font.pixelSize: ui.caption; font.weight: Font.DemiBold; font.letterSpacing: 0.6; color: theme.colors.mutedForeground }
+                         Label { visible: page.width >= 620; Layout.preferredWidth: 150; text: qsTr("Startup type").toUpperCase(); font.pixelSize: ui.caption; font.weight: Font.DemiBold; font.letterSpacing: 0.6; color: theme.colors.mutedForeground }
+                     }
+-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.colors.border }
++                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: ui.border }
+                 }
+ 
+                 ListView {
+@@ -156,7 +156,7 @@ FocusScope {
+                             spacing: ui.m
+                             Rectangle {
+                                 width: 8; height: 8; radius: 4
+-                                color: row.modelData.failed ? theme.colors.red : row.modelData.running ? theme.colors.green : theme.colors.border
++                                color: row.modelData.failed ? theme.colors.red : row.modelData.running ? theme.colors.green : ui.border
+                             }
+                             Label { Layout.fillWidth: page.width < 720; Layout.preferredWidth: 240; text: row.modelData.name; elide: Text.ElideRight; font.pixelSize: ui.body; color: theme.colors.brightForeground }
+                             Label { visible: page.width >= 720; Layout.fillWidth: true; text: row.modelData.description; elide: Text.ElideRight; font.pixelSize: ui.small; color: theme.colors.lightForeground }
+diff --git a/src/StatusStrip.qml b/src/StatusStrip.qml
+index 029ccfc..2c00a6c 100644
+--- a/src/StatusStrip.qml
++++ b/src/StatusStrip.qml
+@@ -30,7 +30,7 @@ Rectangle {
+         return Math.round(d.value || 0).toLocaleString(Qt.locale(translator.language), 'f', 0) + " %"
+     }
+ 
+-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.colors.border }
++    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: ui.border }
+ 
+     RowLayout {
+         anchors.fill: parent
+diff --git a/src/Style.qml b/src/Style.qml
+index 18b9a7b..ee79d04 100644
+--- a/src/Style.qml
++++ b/src/Style.qml
+@@ -29,12 +29,17 @@ QtObject {
+     // The window itself is see-through like the terminal, so the compositor's
+     // blur shows behind it; the layers on top only tint it. Popups use the
+     // solid colors, since they sit over other content of the same window.
+-    readonly property color window: Qt.alpha(theme.colors.darkBackground, 0.7)
+-    readonly property color rail: Qt.alpha(theme.colors.darkerBackground, 0.45)
++    // With OMATASK_STYLE=fluent the surfaces are solid instead, the way the
++    // Windows 11 Task Manager draws them: a Mica-like canvas with lighter cards.
++    readonly property bool light: Qt.color(theme.colors.background).hslLightness > 0.5
++    readonly property color base: theme.colors.background
++    readonly property color window: fluent ? base : Qt.alpha(theme.colors.darkBackground, 0.7)
++    readonly property color rail: fluent ? base : Qt.alpha(theme.colors.darkerBackground, 0.45)
+     readonly property color canvas: "transparent"
+-    readonly property color card: Qt.alpha(theme.colors.background, 0.55)
+-    readonly property color cardSolid: theme.colors.background
+-    readonly property color raised: Qt.alpha(theme.colors.lighterBackground, 0.8)
++    readonly property color card: fluent ? Qt.tint(base, light ? "#b3ffffff" : "#0fffffff") : Qt.alpha(theme.colors.background, 0.55)
++    readonly property color cardSolid: fluent ? card : theme.colors.background
++    readonly property color raised: fluent ? Qt.tint(card, light ? "#0d000000" : "#14ffffff") : Qt.alpha(theme.colors.lighterBackground, 0.8)
++    readonly property color border: fluent ? Qt.tint(base, light ? "#1a000000" : "#1affffff") : theme.colors.border
+ 
+     // Sizes
+     readonly property int row: 34
+diff --git a/src/Toggle.qml b/src/Toggle.qml
+index a7cab82..07901f8 100644
+--- a/src/Toggle.qml
++++ b/src/Toggle.qml
+@@ -19,7 +19,7 @@ Item {
+         radius: 10
+         color: toggle.checked ? theme.accent : theme.colors.darkBackground
+         border.width: toggle.checked ? 0 : 1
+-        border.color: theme.colors.border
++        border.color: ui.border
+         Behavior on color { ColorAnimation { duration: 120 } }
+         Rectangle {
+             width: 14
+diff --git a/src/UsageGraph.qml b/src/UsageGraph.qml
+index e547c65..d28d2a5 100644
+--- a/src/UsageGraph.qml
++++ b/src/UsageGraph.qml
+@@ -45,7 +45,7 @@ Item {
+             const ctx = getContext("2d")
+             ctx.reset()
+             if (graph.grid) {
+-                ctx.strokeStyle = Qt.alpha(theme.colors.border, 0.35)
++                ctx.strokeStyle = Qt.alpha(ui.border, 0.35)
+                 ctx.lineWidth = 1
+                 for (let i = 1; i < 4; ++i) {
+                     const y = Math.round(height * i / 4) + 0.5
+@@ -113,6 +113,6 @@ Item {
+         visible: graph.framed
+         anchors.fill: parent
+         color: "transparent"
+-        border.color: Qt.alpha(theme.colors.border, 0.5)
++        border.color: Qt.alpha(ui.border, 0.5)
+     }
+ }
+diff --git a/src/main.cpp b/src/main.cpp
+index 1ff1785..ea74951 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -6,6 +6,7 @@
+ #include <QGuiApplication>
+ #include <QIcon>
+ #include <QQmlApplicationEngine>
++#include <QQuickImageProvider>
+ #include <QQuickWindow>
+ #include <QQmlContext>
+ #include <QQuickStyle>
+@@ -17,6 +18,21 @@
+ #include "theme.h"
+ #include "translator.h"
+ 
++// App icons from the icon theme, as image://icon/<name> in QML; a path in
++// Icon= is loaded as it is.
++class IconProvider : public QQuickImageProvider {
++public:
++    IconProvider() : QQuickImageProvider(QQuickImageProvider::Pixmap) {}
++    QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requested) override {
++        const QSize want = requested.isValid() ? requested : QSize(32, 32);
++        const QIcon icon = id.startsWith('/') ? QIcon(id) : QIcon::fromTheme(id);
++        const QPixmap pixmap = icon.pixmap(want);
++        if (size)
++            *size = pixmap.size();
++        return pixmap;
++    }
++};
++
+ int main(int argc, char *argv[]) {
+     QGuiApplication app(argc, argv);
+     app.setApplicationName("omatask");
+@@ -51,7 +67,19 @@ int main(int argc, char *argv[]) {
+     processes.refresh();
+     Services services;
+ 
++    // OMATASK_ICON_THEME picks the icon theme for app icons; OMATASK_STYLE=fluent
++    // draws solid Windows 11-style surfaces instead of the see-through ones.
++    // Wayland titles read "<title> — <display name>"; as Task Manager the
++    // window is called just that.
++    if (qEnvironmentVariable("OMATASK_STYLE") == "fluent")
++        app.setApplicationDisplayName(QCoreApplication::translate("main", "Task Manager"));
++    if (const QString iconTheme = qEnvironmentVariable("OMATASK_ICON_THEME"); !iconTheme.isEmpty())
++        QIcon::setThemeName(iconTheme);
++    QIcon::setFallbackThemeName("hicolor");
++
+     QQmlApplicationEngine engine;
++    engine.addImageProvider("icon", new IconProvider);
++    engine.rootContext()->setContextProperty("fluent", qEnvironmentVariable("OMATASK_STYLE") == "fluent");
+     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+     QObject::connect(&translator, &Translator::changed, &monitor, &SysMonitor::sampleNow);
+     engine.rootContext()->setContextProperty("translator", &translator);
+diff --git a/src/processmodel.cpp b/src/processmodel.cpp
+index 7810519..8f8cb7e 100644
+--- a/src/processmodel.cpp
++++ b/src/processmodel.cpp
+@@ -50,7 +50,7 @@ void ProcessModel::loadDesktopEntries() {
+     for (const auto &dir : dirs) {
+         for (const auto &file : QDir(dir).entryInfoList({"*.desktop"}, QDir::Files)) {
+             const QString text = readText(file.filePath());
+-            QString name, localized, exec, wmClass;
++            QString name, localized, exec, wmClass, icon;
+             bool inEntry = false, hidden = false;
+             for (const auto &line : text.split('\n')) {
+                 if (line.startsWith('[')) {
+@@ -65,6 +65,8 @@ void ProcessModel::loadDesktopEntries() {
+                     localized = line.section('=', 1).trimmed();
+                 else if (line.startsWith("Exec="))
+                     exec = line.mid(5).trimmed();
++                else if (line.startsWith("Icon="))
++                    icon = line.mid(5).trimmed();
+                 else if (line.startsWith("StartupWMClass="))
+                     wmClass = line.mid(15).trimmed().toLower();
+                 else if (line.startsWith("Hidden=true"))
+@@ -85,13 +87,26 @@ void ProcessModel::loadDesktopEntries() {
+                 break;
+             }
+             for (const auto &key : {program, wmClass, file.completeBaseName().toLower()})
+-                if (!key.isEmpty() && !m_desktopNames.contains(key))
++                if (!key.isEmpty() && !m_desktopNames.contains(key)) {
+                     m_desktopNames.insert(key, display);
++                    m_desktopIcons.insert(key, icon);
++                }
+         }
+     }
+ }
+ 
+ QString ProcessModel::appName(const Proc &p) const {
++    const QString key = appKey(p);
++    return key.isEmpty() ? QString() : m_desktopNames.value(key);
++}
++
++QString ProcessModel::appIcon(const Proc &p) const {
++    const QString key = appKey(p);
++    return key.isEmpty() ? QString() : m_desktopIcons.value(key);
++}
++
++// The .desktop key a process matches, or empty.
++QString ProcessModel::appKey(const Proc &p) const {
+     // comm is cut to 15 characters, so the executable and arguments help too.
+     const QStringList args = p.cmd.split(' ', Qt::SkipEmptyParts);
+     QStringList candidates{p.comm.toLower(), QFileInfo(p.exe).fileName().toLower()};
+@@ -101,7 +116,7 @@ QString ProcessModel::appName(const Proc &p) const {
+     }
+     for (const auto &c : candidates)
+         if (!c.isEmpty() && m_desktopNames.contains(c))
+-            return m_desktopNames.value(c);
++            return c;
+     return {};
+ }
+ 
+@@ -309,6 +324,7 @@ void ProcessModel::rebuild() {
+             const int section = root.uid != m_myUid ? 2 : app.isEmpty() ? 1 : 0;
+             auto [g, stopped] = makeGroup("g:" + QString::number(root.pid), app.isEmpty() ? root.name : app, it.value(), section);
+             g.pid = root.pid;
++            g.icon = appIcon(root);
+             g.user = root.user;
+             g.cmd = root.cmd;
+             g.status = stopped ? tr("Suspended") : QString();
+@@ -410,6 +426,7 @@ QVariant ProcessModel::data(const QModelIndex &index, int role) const {
+     case KindRole: return r.kind;
+     case KeyRole: return r.key;
+     case NameRole: return r.name;
++    case IconRole: return r.icon;
+     case CommandRole: return r.cmd;
+     case PidRole: return r.pid;
+     case CpuRole: return r.cpu;
+@@ -432,7 +449,7 @@ QVariant ProcessModel::data(const QModelIndex &index, int role) const {
+ }
+ 
+ QHash<int, QByteArray> ProcessModel::roleNames() const {
+-    return {{KindRole, "kind"}, {KeyRole, "key"}, {NameRole, "name"}, {CommandRole, "command"}, {PidRole, "pid"},
++    return {{KindRole, "kind"}, {KeyRole, "key"}, {NameRole, "name"}, {IconRole, "icon"}, {CommandRole, "command"}, {PidRole, "pid"},
+             {CpuRole, "cpu"}, {CpuTextRole, "cpuText"}, {MemRole, "mem"}, {MemTextRole, "memText"},
+             {DiskRole, "disk"}, {DiskTextRole, "diskText"}, {GpuRole, "gpu"}, {GpuTextRole, "gpuText"},
+             {StatusRole, "status"}, {UserRole, "user"}, {DepthRole, "depth"}, {ExpandableRole, "expandable"},
+diff --git a/src/processmodel.h b/src/processmodel.h
+index f048331..a40820e 100644
+--- a/src/processmodel.h
++++ b/src/processmodel.h
+@@ -28,7 +28,7 @@ public:
+     enum Role {
+         KindRole = Qt::UserRole + 1, KeyRole, NameRole, CommandRole, PidRole, CpuRole, CpuTextRole, MemRole,
+         MemTextRole, DiskRole, DiskTextRole, GpuRole, GpuTextRole, StatusRole, UserRole, DepthRole,
+-        ExpandableRole, ExpandedRole, CountRole, SectionRole
++        ExpandableRole, ExpandedRole, CountRole, SectionRole, IconRole
+     };
+ 
+     struct Proc {
+@@ -82,7 +82,7 @@ private:
+     struct Row {
+         Kind kind = Process;
+         QString key;
+-        QString name, cmd, status, user;
++        QString name, cmd, status, user, icon;
+         int pid = 0, depth = 0, count = 1, section = 0;
+         double cpu = 0, disk = 0, gpu = 0;
+         quint64 mem = 0;
+@@ -94,6 +94,8 @@ private:
+     QList<int> pidsFor(const QString &key) const;
+     void setError(const QString &error);
+     QString appName(const Proc &p) const;
++    QString appIcon(const Proc &p) const;
++    QString appKey(const Proc &p) const;
+     void loadDesktopEntries();
+     bool lessThan(const Row &a, const Row &b) const;
+ 
+@@ -103,6 +105,7 @@ private:
+     QList<Row> m_rows;
+     QSet<QString> m_expanded;
+     QHash<QString, QString> m_desktopNames;   // lowercase exec/wmclass -> Name
++    QHash<QString, QString> m_desktopIcons;   // same keys -> Icon=
+     QHash<uint, QString> m_users;
+     QString m_sortColumn = "name";
+     bool m_descending = false;
+diff --git a/src/sysmonitor.cpp b/src/sysmonitor.cpp
+index 73d1c03..1ef33d0 100644
+--- a/src/sysmonitor.cpp
++++ b/src/sysmonitor.cpp
+@@ -40,6 +40,17 @@ SysMonitor::SysMonitor(const QString &procRoot, const QString &sysRoot, QObject
+             cores = line.section(':', 1).trimmed().toInt();
+     }
+     m_physicalCores = coreIds.isEmpty() ? cores : int(coreIds.size());
++    // ARM kernels leave core ids out of cpuinfo: count the cores the CPU
++    // topology in sysfs names instead.
++    if (!m_physicalCores) {
++        QSet<QString> siblings;
++        const auto cpus = QDir(m_sys + "/devices/system/cpu").entryList({"cpu[0-9]*"}, QDir::Dirs);
++        for (const auto &cpu : cpus) {
++            const QString list = read(m_sys + "/devices/system/cpu/" + cpu + "/topology/core_cpus_list").trimmed();
++            siblings.insert(list.isEmpty() ? cpu : list);
++        }
++        m_physicalCores = int(siblings.size());
++    }
+ 
+     connect(&m_nvidiaSmi, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+         if (code == 0 && status == QProcess::NormalExit) {
+-- 
+2.56.1
+

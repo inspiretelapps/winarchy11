@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "winarchy.notifcenter",
+  "name": "Winarchy Notification Centre",
+  "version": "0.1.0",
+  "author": "Winarchy 11",
+  "description": "Windows 11 style notification centre and calendar, from the taskbar clock",
+  "kinds": ["overlay"],
+  "entryPoints": { "overlay": "NotifCenter.qml" }
+}
