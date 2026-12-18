@@ -1,4 +1,5 @@
-plugins/winarchy-common/TaskModel.js is adapted from Omarchy (shell/plugins/dock/DockModel.js,
+plugins/winarchy-common/TaskModel.js and parts of plugins/winarchy.taskbar/Taskbar.qml
+are adapted from Omarchy (shell/plugins/dock/DockModel.js and Dock.qml,
 https://github.com/omacom/omarchy), used under this licence:
 
 Copyright (c) David Heinemeier Hansson
@@ -25,3 +26,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 The Fluent UI System Icons licence is in plugins/winarchy-common/fonts/LICENSE.
+
+patches/openxplorer-winarchy.patch changes OpenXplorer (https://github.com/AKolenda/openxplorer)
+and is licensed as OpenXplorer is, AGPL-3.0-only: see patches/LICENSE.openxplorer.
+
+patches/omatask-winarchy.patch changes OmaTask (https://github.com/FabianJ-L/omatask,
+Copyright (c) 2026 FabianJ-L) and is licensed as OmaTask is, MIT: see patches/LICENSE.omatask.
