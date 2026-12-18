@@ -280,6 +280,10 @@ local BINDS = {
 local function binds()
   local profile = os.getenv("WINARCHY_KEYS")
   if profile == "omarchy" then return end
+  -- wtype (clipboard managers paste with it) puts the first key it sends on
+  -- keycode 9, a real keyboard's Escape, and Hyprland matches binds by keycode:
+  -- its Ctrl+Shift+V would open Task Manager. Match its keys by symbol.
+  pcall(hl.device, { name = "hl-virtual-keyboard-wtype", resolve_binds_by_sym = true })
   for _, b in ipairs(BINDS) do
     local ok = pcall(o.rebind, b[1], b[2], b[3], b[4])
     if not ok then pcall(hl.bind, b[1], type(b[3]) == "string" and hl.dsp.exec_cmd(b[3]) or b[3], b[4] or {}) end
