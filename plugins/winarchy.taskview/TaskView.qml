@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Widgets
 import qs.Commons as Commons
 import qs.Ui
 import "../winarchy-common"
@@ -30,6 +31,7 @@ Item {
     root.selected = -1
     root.renaming = 0
     root.opened = true
+    stackProc.running = true
   }
   function close() { root.opened = false }
   function dismiss() {
@@ -78,6 +80,7 @@ Item {
     if (k > desktopCount) Prefs.set("desktopCount", Math.min(10, k))
     Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + (blockStart + k - 1) + "\", follow = false, window = \"address:" + a + "\" })")
     Qt.callLater(Hyprland.refreshToplevels)
+    stackProc.running = true
   }
   // Closing a desktop moves its windows onto its neighbour and pulls the
   // desktops after it down by one, as Windows does.
@@ -130,6 +133,28 @@ Item {
     }
     out.sort(function(a, b) { return a.focusHistory - b.focusHistory })
     return out
+  }
+  // The windows to draw on a desktop's preview: what one would see there, so
+  // not the minimized ones, nor the tabs behind the front one of a group.
+  function visibleOn(k) {
+    var wsId = blockStart + k - 1
+    return Hyprland.toplevels.values.filter(function(t) {
+      return t.wayland && t.workspace && t.workspace.id === wsId && !(t.lastIpcObject || {}).hidden
+    })
+  }
+  // address -> place in Hyprland's stacking order, which is the order hyprctl
+  // lists windows in; Quickshell's own list does not keep it.
+  property var stacking: ({})
+  Process {
+    id: stackProc
+    command: ["hyprctl", "clients", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var order = {}
+        try { JSON.parse(text).forEach(function(c, i) { order[c.address] = i + 1 }) } catch (e) { return }
+        root.stacking = order
+      }
+    }
   }
   readonly property var windows: { Hyprland.toplevels.values.length; return windowsOf(shownDesktop) }
 
@@ -365,6 +390,14 @@ Item {
         width: desktopRow.width + Win.px(24)
         height: Win.px(150)
         radius: Win.radiusOverlay
+        // The previews have the shape of the display, so windows fit on them
+        // as they do on the desktop.
+        readonly property real screenX: win.screen ? win.screen.x : 0
+        readonly property real screenY: win.screen ? win.screen.y : 0
+        readonly property real screenW: win.screen && win.screen.width > 0 ? win.screen.width : 1920
+        readonly property real screenH: win.screen && win.screen.height > 0 ? win.screen.height : 1080
+        readonly property real previewH: Win.px(96)
+        readonly property real previewW: Math.round(previewH * screenW / screenH)
         color: Win.dark ? Qt.rgba(0.17, 0.17, 0.17, 0.85) : Qt.rgba(0.97, 0.97, 0.97, 0.85)
         border.width: 1
         border.color: Win.stroke
@@ -384,7 +417,7 @@ Item {
               required property int index
               readonly property int desktop: index + 1
               readonly property bool current: desktop === root.currentDesktop
-              width: Win.px(176)
+              width: strip.previewW
               height: Win.px(126)
 
               DropArea {
@@ -441,41 +474,90 @@ Item {
                 }
               }
 
-              Rectangle {
+              ClippingRectangle {
                 id: preview
                 anchors.top: deskHead.bottom
                 anchors.topMargin: Win.px(4)
                 width: parent.width
-                height: parent.height - deskHead.height - Win.px(4)
+                height: strip.previewH
                 radius: Win.radiusOverlay
-                clip: true
                 color: Win.dark ? "#1b2b4a" : "#c8dcf0"
-                border.width: desk.current ? 2 : (deskMouse.containsMouse ? 1 : 0)
-                border.color: desk.current ? Win.accent : Win.strokeSurface
                 Image {
                   anchors.fill: parent
-                  anchors.margins: desk.current ? 2 : 0
                   source: wallpaper.path ? "file://" + wallpaper.path : ""
-                  sourceSize: Qt.size(352, 220)
+                  sourceSize: Qt.size(440, 280)
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true
                   visible: status === Image.Ready
                 }
-                // Little window boxes for what is on the desktop.
-                Row {
-                  anchors.centerIn: parent
-                  spacing: Win.px(4)
-                  Repeater {
-                    model: { root.windows; return Math.min(4, root.windowsOf(desk.desktop).length) }
+                // The desktop's windows in miniature, where they are on it.
+                Repeater {
+                  model: ScriptModel { values: root.opened ? root.visibleOn(desk.desktop) : [] }
+                  delegate: Item {
+                    id: mini
+                    required property var modelData
+                    readonly property var ipc: (modelData && modelData.lastIpcObject) || ({})
+                    readonly property bool placed: !!ipc.at && !!ipc.size
+                    readonly property real zoom: preview.width / strip.screenW
+                    visible: placed
+                    x: placed ? (ipc.at[0] - strip.screenX) * zoom : 0
+                    y: placed ? (ipc.at[1] - strip.screenY) * zoom : 0
+                    width: placed ? Math.max(2, ipc.size[0] * zoom) : 2
+                    height: placed ? Math.max(2, ipc.size[1] * zoom) : 2
+                    // Fullscreen over floating over tiled, then as Hyprland stacks them.
+                    z: (ipc.fullscreen ? 20000 : ipc.floating ? 10000 : 0) + (root.stacking[Wm.addr(modelData ? modelData.address : "")] || 0)
+
                     Rectangle {
-                      width: Win.px(30); height: Win.px(20)
-                      radius: 3
-                      color: Win.dark ? Qt.rgba(0.2, 0.2, 0.2, 0.9) : Qt.rgba(1, 1, 1, 0.9)
+                      anchors.fill: parent
+                      radius: 2
+                      color: Win.solid
+                      Image {
+                        visible: !miniCopy.hasContent
+                        anchors.centerIn: parent
+                        width: Math.min(Win.px(20), parent.width * 0.6, parent.height * 0.6); height: width
+                        sourceSize: Qt.size(48, 48)
+                        source: mini.modelData && mini.modelData.wayland ? root.iconFor(mini.modelData.wayland.appId) : ""
+                      }
+                    }
+                    // A still, taken again every second: live copies of every
+                    // window on every desktop would be a lot of GPU work.
+                    ScreencopyView {
+                      id: miniCopy
+                      // Drawn three times as large and then scaled down through
+                      // mipmaps: straight to this size, text turns to specks.
+                      width: mini.width * 3
+                      height: mini.height * 3
+                      scale: 1 / 3
+                      transformOrigin: Item.TopLeft
+                      captureSource: root.opened && mini.modelData ? mini.modelData.wayland : null
+                      live: false
+                      paintCursor: false
+                      layer.enabled: true
+                      layer.smooth: true
+                      layer.mipmap: true
+                    }
+                    Rectangle {
+                      anchors.fill: parent
+                      radius: 2
+                      color: "transparent"
                       border.width: 1
-                      border.color: Win.stroke
+                      border.color: Win.strokeSurface
+                    }
+                    Timer {
+                      interval: 1000
+                      repeat: true
+                      running: root.opened
+                      onTriggered: miniCopy.captureFrame()
                     }
                   }
                 }
+              }
+              Rectangle {
+                anchors.fill: preview
+                radius: preview.radius
+                color: "transparent"
+                border.width: desk.current ? 2 : (deskMouse.containsMouse ? 1 : 0)
+                border.color: desk.current ? Win.accent : Win.strokeSurface
               }
 
               MouseArea {
