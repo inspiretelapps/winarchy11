@@ -22,6 +22,7 @@ QtObject {
     taskbarAlignment: "center",
     showSearch: true,
     showTaskView: true,
+    showBell: true,
     desktopIndicator: false,
     transparency: true,
     showRecommended: true,

@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -19,6 +18,14 @@ BarWidget {
   BarLock { widget: root }
 
   Translations { id: tr; directory: Qt.resolvedUrl("i18n") }
+
+  readonly property bool overflowOnBar: {
+    var layout = (root.bar && root.bar.layoutConfig) || {}
+    for (var region in layout)
+      if (Array.isArray(layout[region]) && layout[region].some(function(w) { return w && w.id === "winarchy.overflow" })) return true
+    return false
+  }
+  readonly property bool showBell: Prefs.get("showBell") !== false
 
   readonly property var shellRef: root.bar ? root.bar.shell : null
 
@@ -44,22 +51,12 @@ BarWidget {
     anchors.verticalCenter: parent.verticalCenter
     spacing: Win.px(2)
 
-    // Hidden icons
-    SubtleButton {
-      id: chevron
-      visible: SystemTray.items.values.length > 0
-      width: Win.px(28)
-      height: Win.px(40)
+    // Hidden icons, unless winarchy.overflow shows them further along the bar.
+    Loader {
+      active: !root.overflowOnBar
+      visible: !!item && item.hasIcons
       anchors.verticalCenter: parent.verticalCenter
-      checked: hiddenIcons.visible
-      onClicked: hiddenIcons.visible = !hiddenIcons.visible
-      FluentIcon {
-        anchors.centerIn: parent
-        name: "chevron_up"
-        size: Win.px(14)
-        rotation: hiddenIcons.visible ? 180 : 0
-        Behavior on rotation { NumberAnimation { duration: Win.duration(150) } }
-      }
+      sourceComponent: HiddenIcons { bar: root.bar }
     }
 
     // Network, volume, battery: one hover target, like Windows.
@@ -103,7 +100,11 @@ BarWidget {
       height: Win.px(40)
       width: clockRow.implicitWidth + Win.px(20)
       anchors.verticalCenter: parent.verticalCenter
-      onClicked: root.toggleOverlay("winarchy.notifcenter", {})
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onClicked: function(m) {
+        if (m.button === Qt.RightButton) root.openClockMenu()
+        else root.toggleOverlay("winarchy.notifcenter", {})
+      }
       onHoveredChanged: {
         if (!root.bar) return
         if (hovered) root.bar.showTooltip(clock, root.now.toLocaleDateString(root.locale, Locale.LongFormat))
@@ -128,6 +129,7 @@ BarWidget {
         }
         // The bell, with the unread count.
         Item {
+          visible: root.showBell
           width: Win.px(18)
           height: Win.px(18)
           anchors.verticalCenter: parent.verticalCenter
@@ -186,76 +188,24 @@ BarWidget {
     }
   }
 
+  ContextMenu { id: clockMenu; menuWidth: Win.px(240) }
+
+  function openClockMenu() {
+    if (root.bar) root.bar.hideTooltip(clock)
+    clockMenu.popup(clock, clock.width - clockMenu.menuWidth, 0, [
+      { text: tr.t(Sys.dnd ? "dndOff" : "dndOn"), icon: Sys.dnd ? "alert" : "alert_snooze", action: function() { Sys.setDnd(!Sys.dnd) } },
+      { text: tr.t(root.showBell ? "hideBell" : "showBell"), icon: root.showBell ? "alert_off" : "alert", action: function() { Prefs.set("showBell", !root.showBell) } },
+      { separator: true },
+      { text: tr.t("notificationSettings"), icon: "settings", action: function() { root.toggleOverlay("winarchy.settings", { page: "system", section: "notifications" }) } },
+      { text: tr.t("adjustTime"), icon: "clock", action: function() { root.toggleOverlay("winarchy.settings", { page: "time" }) } }
+    ])
+  }
+
   function quickTooltip() {
     var lines = []
     lines.push(Sys.online ? tr.t("network").arg(Sys.networkName) : tr.t("noNetwork"))
     lines.push(Sys.muted ? tr.t("muted") : tr.t("volume").arg(Math.round(Sys.volume * 100)))
     if (Sys.hasBattery) lines.push((Sys.charging ? tr.t("batteryCharging") : tr.t("battery")).arg(Sys.batteryPercent))
     return lines.join("\n")
-  }
-
-  // ------------------------------------------------------- hidden icons
-  PopupWindow {
-    id: hiddenIcons
-    color: "transparent"
-    grabFocus: true
-    readonly property real pad: Win.px(16)
-    readonly property int columns: Math.min(5, Math.max(1, SystemTray.items.values.length))
-    implicitWidth: columns * Win.px(40) + Win.px(16) + 2 * pad
-    implicitHeight: Math.ceil(SystemTray.items.values.length / columns) * Win.px(40) + Win.px(16) + 2 * pad
-    anchor.item: chevron
-    anchor.rect.x: chevron.width / 2 - implicitWidth / 2
-    anchor.rect.y: -implicitHeight + pad - Win.px(8)
-    anchor.rect.width: 1
-    anchor.rect.height: 1
-
-    Surface {
-      x: hiddenIcons.pad
-      y: hiddenIcons.pad
-      width: parent.width - 2 * hiddenIcons.pad
-      height: parent.height - 2 * hiddenIcons.pad
-      elevation: 16
-      Grid {
-        anchors.centerIn: parent
-        columns: hiddenIcons.columns
-        Repeater {
-          model: SystemTray.items
-          delegate: SubtleButton {
-            id: trayButton
-            required property var modelData
-            width: Win.px(40)
-            height: Win.px(40)
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            onClicked: function(m) {
-              if (m.button === Qt.RightButton || modelData.onlyMenu) {
-                if (modelData.hasMenu) {
-                  var p = trayButton.mapToItem(null, m.x, m.y)
-                  modelData.display(hiddenIcons, p.x, p.y)
-                }
-              } else if (m.button === Qt.MiddleButton) {
-                modelData.secondaryActivate()
-              } else {
-                hiddenIcons.visible = false
-                modelData.activate()
-              }
-            }
-            onHoveredChanged: {
-              if (!root.bar) return
-              var tip = modelData.tooltipTitle || modelData.title || modelData.id
-              if (hovered && tip) root.bar.showTooltip(trayButton, tip)
-              else root.bar.hideTooltip(trayButton)
-            }
-            Image {
-              anchors.centerIn: parent
-              width: Win.px(16)
-              height: Win.px(16)
-              sourceSize: Qt.size(32, 32)
-              source: modelData.icon
-              smooth: true
-            }
-          }
-        }
-      }
-    }
   }
 }

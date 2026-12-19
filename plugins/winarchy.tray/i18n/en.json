@@ -8,5 +8,11 @@
   "batteryCharging": "Battery: %1%, charging",
   "showDesktop": "Show desktop",
   "notifications": "%1 new notifications",
-  "noTrayItems": "No hidden icons"
+  "noTrayItems": "No hidden icons",
+  "hideBell": "Hide notification bell",
+  "showBell": "Show notification bell",
+  "dndOn": "Turn on do not disturb",
+  "dndOff": "Turn off do not disturb",
+  "notificationSettings": "Notification settings",
+  "adjustTime": "Adjust date and time"
 }

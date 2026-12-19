@@ -18,7 +18,7 @@ var pages = [
 var settings = [
   { page: "system", section: "display", name: "Display", icon: "desktop", keywords: "display monitor resolution scale scaling brightness night light refresh" },
   { page: "system", section: "sound", name: "Sound", icon: "speaker_2", keywords: "sound volume speakers output input microphone audio" },
-  { page: "system", section: "notifications", name: "Notifications", icon: "alert", keywords: "notifications do not disturb focus" },
+  { page: "system", section: "notifications", name: "Notifications", icon: "alert", keywords: "notifications do not disturb focus bell badge" },
   { page: "system", section: "power", name: "Power & battery", icon: "battery_8", keywords: "power battery sleep energy saver profile" },
   { page: "system", section: "about", name: "About", icon: "info", keywords: "about device specifications version rename pc" },
   { page: "network", section: "wifi", name: "Wi-Fi", icon: "wifi_1", keywords: "wifi wireless network" },

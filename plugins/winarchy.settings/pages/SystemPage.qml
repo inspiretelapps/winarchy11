@@ -86,7 +86,15 @@ Column {
     icon: "alert_snooze"
     title: page.tr.t("Do not disturb")
     description: page.tr.t("Notifications are kept in the notification centre without popping up")
+    last: false
     ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Sys.dnd; onToggled: function(on) { Sys.setDnd(on) } }
+  }
+  SettingCard {
+    icon: "alert"
+    title: page.tr.t("Notification bell")
+    description: page.tr.t("Show the bell and the number of new notifications next to the clock")
+    first: false
+    ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Prefs.get("showBell") !== false; onToggled: function(on) { Prefs.set("showBell", on) } }
   }
 
   // -------------------------------------------------------------- power

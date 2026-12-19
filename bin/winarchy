@@ -333,12 +333,28 @@ apply_windows_look() {
   fi
 }
 
+# The folder handler the user chose, from their own mimeapps.list; nothing
+# when they left it to Omarchy. Read while Omarchy mode is still on, since
+# afterwards the answer is File Explorer itself.
+MIMEAPPS=$CONFIG/mimeapps.list
+own_folder_handler() {
+  sed -n '/^\[Default Applications\]/,/^\[[^D]/s|^inode/directory=\([^;]*\).*|\1|p' "$MIMEAPPS" 2>/dev/null | head -1
+}
+
+# Takes the choice out again, so that Omarchy's default (Folio) applies.
+clear_folder_handler() {
+  [[ $(own_folder_handler) == "$EXPLORER_ID.desktop" ]] || return 0
+  [[ $DRY == 1 ]] && { say "would open folders in Omarchy's default file manager again"; return 0; }
+  local tmp; tmp=$(mktemp)
+  sed '/^\[Default Applications\]/,/^\[[^D]/{/^inode\/directory=/d}' "$MIMEAPPS" >"$tmp" && cat "$tmp" >"$MIMEAPPS"
+  rm -f "$tmp"
+}
+
 explorer_on() {
   have_explorer || return 0
   local system=/usr/share/applications/$EXPLORER_ID.desktop
   [[ -f $system ]] || return 0
   say "File Explorer: OpenXplorer"
-  [[ -f $PROFILE/inode-directory ]] || { [[ $DRY == 1 ]] || xdg-mime query default inode/directory >"$PROFILE/inode-directory" 2>/dev/null; }
   if [[ $DRY != 1 ]]; then
     mkdir -p "$(dirname "$EXPLORER_DESKTOP")"
     # Its own caption buttons, and Windows' name for it.
@@ -357,8 +373,15 @@ explorer_off() {
   folio_shim_off
   reveal_off
   if [[ -f $EXPLORER_DESKTOP ]] && grep -q '^X-Winarchy=1' "$EXPLORER_DESKTOP"; then run rm -f "$EXPLORER_DESKTOP"; fi
-  local previous; previous=$(cat "$PROFILE/inode-directory" 2>/dev/null)
-  if [[ -n $previous ]]; then run xdg-mime default "$previous" inode/directory; fi
+  local previous
+  if [[ -f $PROFILE/folder-handler ]]; then
+    previous=$(cat "$PROFILE/folder-handler")
+  else
+    # Setups saved by an older Winarchy, which could note File Explorer here.
+    previous=$(cat "$PROFILE/inode-directory" 2>/dev/null)
+    if [[ $previous == "$EXPLORER_ID.desktop" ]]; then previous=; fi
+  fi
+  if [[ -n $previous ]]; then run xdg-mime default "$previous" inode/directory; else clear_folder_handler; fi
 }
 
 # ------------------------------------------------------------------- mode
@@ -372,6 +395,7 @@ backup_omarchy_profile() {
   [[ -f $SHELL_JSON ]] && run cp -a "$SHELL_JSON" "$PROFILE/shell.json"
   [[ -f $SHELL_TOML ]] && run cp -a "$SHELL_TOML" "$PROFILE/shell.toml"
   if [[ -d $LAYOUTS ]]; then run cp -a "$LAYOUTS" "$PROFILE/workspace-layouts"; fi
+  [[ $DRY == 1 ]] || own_folder_handler >"$PROFILE/folder-handler"
   local theme; theme=$(cat "$STATE/omarchy/current/theme.name" 2>/dev/null || true)
   [[ $DRY == 1 ]] || printf '%s\n' "$theme" >"$PROFILE/theme"
   [[ $DRY == 1 ]] || date -Is >"$PROFILE/taken"
@@ -409,6 +433,32 @@ cmd_desktop_indicator() {
   say "Desktop indicator: ${1}"
 }
 
+# The taskbar as it was when Windows mode was last left: widgets added to it,
+# moved or taken off stay that way.
+SAVED_TASKBAR=$WSTATE/taskbar.json
+save_taskbar() {
+  jq -e '[.bar.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SHELL_JSON" >/dev/null 2>&1 || return 0
+  [[ $DRY == 1 ]] && { say "would remember the taskbar in $SAVED_TASKBAR"; return 0; }
+  local tmp; tmp=$(mktemp)
+  jq '.bar' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SAVED_TASKBAR"
+  rm -f "$tmp"
+}
+
+# The desktop numbers follow their own switch, which may have changed since.
+restore_taskbar() {
+  jq -e '[.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
+  [[ $DRY == 1 ]] && { say "would bring back the taskbar from $SAVED_TASKBAR"; return 0; }
+  local tmp; tmp=$(mktemp)
+  jq --slurpfile saved "$SAVED_TASKBAR" --argjson left "$(left_section_json)" '
+    def numbers: (.id // "") | test("(^|\\.)workspaces$");
+    .bar = $saved[0]
+    | if ($left | length) == 0 then .bar.layout |= map_values(map(select(numbers | not)))
+      elif any(.bar.layout[][]; numbers) then .
+      else .bar.layout.left = $left + (.bar.layout.left // []) end
+  ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+  rm -f "$tmp"
+}
+
 shell_json_windows() {
   local tmp; tmp=$(mktemp)
   local plugins; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
@@ -417,7 +467,7 @@ shell_json_windows() {
       position: "bottom",
       background: "opaque",
       layout: ((.bar.layout // {}) + { left: $left, centerBegin: [], center: [{ id: "winarchy.taskbar" }], centerEnd: [],
-                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.tray" }] })
+                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.overflow" }, { id: "winarchy.tray" }] })
     })
     | .disabledPlugins = ((.disabledPlugins // []) | map(select(test("^winarchy") | not)))
     | .dock = ((.dock // {}) + { visibility: "off" })
@@ -428,9 +478,21 @@ shell_json_windows() {
   cat "$tmp" >"$SHELL_JSON"; rm -f "$tmp"
 }
 
+# Taskbars laid out before the chevron was a widget of its own.
+add_overflow() {
+  [[ -d $CONFIG/omarchy/plugins/winarchy.overflow && -f $SHELL_JSON ]] || return 0
+  jq -e '[.bar.layout[]?[]?.id] | index("winarchy.overflow") == null and index("winarchy.tray") != null' "$SHELL_JSON" >/dev/null || return 0
+  [[ $DRY == 1 ]] && { say "would put the hidden-icons chevron on the taskbar as its own widget"; return 0; }
+  local tmp; tmp=$(mktemp)
+  jq '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))' \
+    "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+  rm -f "$tmp"
+}
+
 mode_windows() {
   if [[ $(current_mode) == windows ]]; then
     # Already on: re-apply what Winarchy adds on top (after an update).
+    add_overflow
     explorer_on
     taskmgr_on
     lock_on
@@ -450,6 +512,8 @@ mode_windows() {
 
   say "Laying out the taskbar"
   shell_json_windows
+  restore_taskbar
+  add_overflow
 
   say "Floating every workspace"
   if [[ -d $LAYOUTS ]]; then run find "$LAYOUTS" -maxdepth 1 -name '[0-9]*.lua' -delete; fi
@@ -474,6 +538,7 @@ mode_windows() {
 mode_omarchy() {
   [[ $(current_mode) == windows ]] || { say "Already in Omarchy mode."; return; }
   [[ -d $PROFILE ]] || die "no saved Omarchy setup in $PROFILE"
+  save_taskbar
   say "Restoring the Omarchy setup from $PROFILE"
   [[ -f $PROFILE/shell.json ]] && run cp -a "$PROFILE/shell.json" "$SHELL_JSON"
   [[ -f $PROFILE/shell.toml ]] && run cp -a "$PROFILE/shell.toml" "$SHELL_TOML"
@@ -619,7 +684,7 @@ doctor() {
   check "jq" 'command -v jq'
   check "fd (file search)" 'command -v fd' "omarchy pkg add fd"
   check "Inter font (or Segoe UI Variable)" 'fc-list : family | grep -iE "Inter|Segoe UI Variable" >/dev/null' "omarchy pkg add inter-font"
-  for p in winarchy-common winarchy.taskbar winarchy.tray "${WINARCHY_PLUGINS[@]}"; do
+  for p in winarchy-common winarchy.taskbar winarchy.overflow winarchy.tray "${WINARCHY_PLUGINS[@]}"; do
     check "plugin $p" '[[ -e $CONFIG/omarchy/plugins/$p ]]'
   done
   check "theme winarchy-11-light" '[[ -e $CONFIG/omarchy/themes/winarchy-11-light ]]'
