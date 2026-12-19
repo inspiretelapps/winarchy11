@@ -17,10 +17,11 @@ BarWidget {
   id: root
   moduleName: "winarchy.taskbar"
   // As wide as the bar, so a right click on the empty taskbar lands here (the
-  // bar itself has no menu there). The sections beside it are drawn above it
-  // and keep their own clicks; left presses fall through to the bar.
-  readonly property real barWidth: root.bar && root.bar.screen ? root.bar.screen.width : 0
-  implicitWidth: Math.max(row.implicitWidth + Win.px(8), barWidth - Win.px(16))
+  // bar itself has no menu there), and so a drag there does not move the bar to
+  // another edge (BarLock). The sections beside it are drawn above it and keep
+  // their own clicks.
+  readonly property real barWidth: root.QsWindow.window ? root.QsWindow.window.width : 0
+  implicitWidth: Math.max(row.implicitWidth + Win.px(8), barWidth)
   implicitHeight: barSize
 
   // Center, or left-aligned when Settings put the taskbar in the left section.
@@ -32,6 +33,8 @@ BarWidget {
   }
   onParentChanged: region = findRegion()
   Component.onCompleted: region = findRegion()
+
+  BarLock { widget: root }
 
   Translations { id: tr; directory: Qt.resolvedUrl("i18n") }
   readonly property alias strings: tr
@@ -192,7 +195,7 @@ BarWidget {
     SubtleButton {
       id: searchButton
       visible: Prefs.get("showSearch")
-      readonly property bool wide: (root.bar && root.bar.screen ? root.bar.screen.width : 1920) >= 1280
+      readonly property bool wide: root.barWidth === 0 || root.barWidth >= 1280
       width: wide ? Win.px(196) : root.slot
       height: wide ? Win.px(34) : root.slot
       radius: wide ? height / 2 : Win.radiusControl

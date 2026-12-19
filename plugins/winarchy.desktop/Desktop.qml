@@ -7,7 +7,8 @@ import qs.Commons as Commons
 import "../winarchy-common"
 
 // Desktop icons, Windows style, on a layer between the wallpaper and the
-// windows: Home, This PC and Recycle Bin, then whatever is in ~/Desktop.
+// windows: Home, This PC and Recycle Bin, then whatever is in ~/Desktop. A
+// .desktop file there is an app shortcut, shown with its own name and icon.
 // Click selects, double-click opens, drag moves an icon to another cell of
 // the grid (and remembers it there), dropping a file on the Recycle Bin
 // trashes it. Right click an icon for Open, Rename, Delete; right click the
@@ -26,25 +27,36 @@ Item {
   readonly property bool enabled: Prefs.get("showDesktopIcons") !== false
 
   // --------------------------------------------------------------- items
-  property var files: []     // [{ name, path, dir }]
+  property var files: []     // [{ name, path, dir, app, icon }]
   property bool trashFull: false
 
   function refresh() { listing.running = false; listing.running = true }
   Process {
     id: listing
     running: true
-    command: ["sh", "-c", "d=\"$1\"; t=\"$2\"; [ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%y\\t%f\\n' | sort -k2; echo \"trash\\t$(find \"$t\" -mindepth 1 -maxdepth 1 2>/dev/null | head -1 | wc -l)\"", "sh", root.desktopDir, root.trashDir]
+    command: ["sh", "-c", "d=\"$1\"; t=\"$2\"; [ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%y\\t%f\\n' | sort -k2"
+      + "; for f in \"$d\"/*.desktop; do [ -f \"$f\" ] && awk -v f=\"${f##*/}\" '/^\\[/ { on = $0 == \"[Desktop Entry]\" } on && /^Name=/ { n = substr($0, 6) } on && /^Icon=/ { i = substr($0, 6) } END { print \"app\\t\" f \"\\t\" n \"\\t\" i }' \"$f\"; done"
+      + "; printf 'trash\\t%s\\n' \"$(find \"$t\" -mindepth 1 -maxdepth 1 2>/dev/null | head -1 | wc -l)\"", "sh", root.desktopDir, root.trashDir]
     stdout: StdioCollector {
       onStreamFinished: {
         var out = []
+        var byName = {}
         var lines = String(text).split("\n")
         for (var i = 0; i < lines.length; i++) {
           var p = lines[i].split("\t")
           if (p.length < 2) continue
           if (p[0] === "trash") { root.trashFull = p[1] === "1"; continue }
-          out.push({ key: "file:" + p[1], name: p[1], path: root.desktopDir + "/" + p[1], dir: p[0] === "d" })
+          if (p[0] === "app") {
+            var shortcut = byName[p[1]]
+            if (shortcut) { shortcut.app = true; shortcut.name = p[2] || p[1].replace(/\.desktop$/, ""); shortcut.icon = p[3] || "" }
+            continue
+          }
+          byName[p[1]] = { key: "file:" + p[1], name: p[1], path: root.desktopDir + "/" + p[1], dir: p[0] === "d", app: false, icon: "" }
+          out.push(byName[p[1]])
         }
-        root.files = out
+        // Only when something changed: a new list draws every icon afresh,
+        // which would end a drag or a rename halfway.
+        if (JSON.stringify(out) !== JSON.stringify(root.files)) root.files = out
       }
     }
   }
@@ -129,6 +141,7 @@ Item {
     else if (item.special === "home") Quickshell.execDetached(["winarchy", "files", root.home])
     else if (item.special === "trash") Quickshell.execDetached(["winarchy", "files", "trash"])
     else if (item.dir) Quickshell.execDetached(["winarchy", "files", item.path])
+    else if (item.app) Quickshell.execDetached(["omarchy-launch-app", "--", "gio", "launch", item.path])
     else Quickshell.execDetached(["xdg-open", item.path])
   }
   function trash(paths) {
@@ -138,7 +151,14 @@ Item {
   }
   function rename(item, name) {
     name = String(name).trim()
-    if (!name || name === item.name || name.indexOf("/") >= 0) return
+    if (!name || name === item.name) return
+    if (item.app) {
+      // What shows is the name in the shortcut, so that is what changes.
+      Quickshell.execDetached(["desktop-file-edit", "--set-name=" + name, item.path])
+      refreshSoon.restart()
+      return
+    }
+    if (name.indexOf("/") >= 0) return
     Quickshell.execDetached(["mv", "-n", "--", item.path, root.desktopDir + "/" + name])
     var p = root.positions[item.key]
     if (p) { var next = JSON.parse(JSON.stringify(root.positions)); next["file:" + name] = p; delete next[item.key]; root.positions = next; savePositions() }
@@ -160,6 +180,10 @@ Item {
     if (item.special === "home") return winIcons + "/places/scalable/folder.svg"
     if (item.special === "pc") return winIcons + "/devices/scalable/computer.svg"
     if (item.special === "trash") return winIcons + "/places/scalable/" + (root.trashFull ? "user-trash-full.svg" : "user-trash.svg")
+    if (item.app && item.icon) {
+      if (item.icon.charAt(0) === "/") return "file://" + item.icon
+      return Win.appIcon([item.icon]) || Quickshell.iconPath(item.icon, true)
+    }
     return ""
   }
 

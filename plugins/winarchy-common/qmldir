@@ -19,3 +19,4 @@ ContextMenu 1.0 ContextMenu.qml
 MenuItem 1.0 MenuItem.qml
 Avatar 1.0 Avatar.qml
 FileIcon 1.0 FileIcon.qml
+BarLock 1.0 BarLock.qml

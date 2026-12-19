@@ -16,6 +16,8 @@ BarWidget {
   implicitWidth: row.implicitWidth
   implicitHeight: barSize
 
+  BarLock { widget: root }
+
   Translations { id: tr; directory: Qt.resolvedUrl("i18n") }
 
   readonly property var shellRef: root.bar ? root.bar.shell : null
@@ -159,11 +161,13 @@ BarWidget {
     Item {
       width: Win.px(12)
       height: root.barSize
+      property alias mouseArea: peek
+      signal clicked(var mouse)
+      onClicked: root.bar.run("winarchy show-desktop")
       MouseArea {
         id: peek
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: root.bar.run("winarchy show-desktop")
         onContainsMouseChanged: {
           if (!root.bar) return
           if (containsMouse) root.bar.showTooltip(peek, tr.t("showDesktop"))
