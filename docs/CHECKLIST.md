@@ -31,7 +31,7 @@ The features this project set out to copy. Status: ✅ built and checked live, �
 | Shortcuts | Windows profile, with conflicts resolved explicitly (`winarchy keys`) | ✅ | `hyprctl binds` after switching |
 | Modes | Windows ⇄ Omarchy with a backup of your own setup | ✅ | Live switch; backup in `~/.local/state/winarchy/omarchy-profile` |
 | Install | Installer, dry run, checks, backup, hook validation, uninstaller, updater | ✅ | Real install on this machine; install, switch back and uninstall on a stock user in a nested session |
-| Lock / login | Lock screen takes the theme colours; login untouched | ◐ | — |
+| Lock / login | Lock screen: clock over the wallpaper, then the blurred sign-in with picture, name and password box (with Lock Screen Explorer); login untouched | ✅ / ◐ | Nested session, with a test password: wrong, retried, right, typed straight at the clock, Esc back |
 | Low-resource | Omarchy's animation toggle turns off blur and motion; solid surfaces | ✅ | Settings → Accessibility |
 
 ## Screenshots (`docs/screenshots/`)

@@ -270,6 +270,44 @@ taskmgr_off() {
   fi
 }
 
+# The lock screen: Omarchy's own takes no designs, so this needs Lock Screen
+# Explorer. Set once when Windows mode comes on (the design it replaces is kept
+# in the profile), so another one picked there later stays.
+LOCK_PLUGIN=$CONFIG/omarchy/plugins/io.github.sirjul1337.lock-explorer
+LOCK_SOURCE=$CONFIG/omarchy/plugins/winarchy-common/lock/Windows-11.qml
+LOCK_FILE=$CONFIG/omarchy/lock-designs/Windows-11.qml
+LOCK_DESIGN=my-windows-11
+
+lock_on() {
+  [[ -d $LOCK_PLUGIN && -f $LOCK_SOURCE ]] || return 0
+  local now; now=$(omarchy-shell lock design 2>/dev/null) || return 0
+  [[ $now =~ ^[a-z0-9-]+$ ]] || return 0
+  say "Lock screen: Windows 11"
+  [[ $DRY == 1 ]] && return 0
+  mkdir -p "$(dirname "$LOCK_FILE")" "$PROFILE"
+  cmp -s "$LOCK_SOURCE" "$LOCK_FILE" || cp "$LOCK_SOURCE" "$LOCK_FILE"
+  omarchy-shell lock rescanDesigns >/dev/null 2>&1 || true
+  omarchy-shell lock reloadDesigns >/dev/null 2>&1 || true
+  [[ -f $PROFILE/lock-design ]] && return 0
+  local try
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    if [[ $(omarchy-shell lock setDesign "$LOCK_DESIGN" 2>/dev/null) == ok ]]; then
+      [[ $now == "$LOCK_DESIGN" ]] || printf '%s\n' "$now" >"$PROFILE/lock-design"
+      return 0
+    fi
+    sleep 0.3
+  done
+  say "  the lock screen kept its design: pick Windows 11 under Custom in 'omarchy-shell lock explore'"
+}
+
+lock_off() {
+  local previous; previous=$(cat "$PROFILE/lock-design" 2>/dev/null)
+  if [[ -n $previous && $(omarchy-shell lock design 2>/dev/null) == "$LOCK_DESIGN" ]]; then
+    run omarchy-shell lock setDesign "$previous" >/dev/null || true
+  fi
+  run rm -f "$PROFILE/lock-design"
+}
+
 # Light themes get the Win11 icons, dark ones Win11-dark.
 icon_theme_for_current() {
   local name; name=$(cat "$STATE/omarchy/current/theme.name" 2>/dev/null)
@@ -395,9 +433,10 @@ mode_windows() {
     # Already on: re-apply what Winarchy adds on top (after an update).
     explorer_on
     taskmgr_on
+    lock_on
     apply_windows_look
     run hyprctl reload >/dev/null
-    say "Windows mode was already on; File Explorer, Task Manager and icons re-applied."
+    say "Windows mode was already on; File Explorer, Task Manager, lock screen and icons re-applied."
     return
   fi
   command -v jq >/dev/null || die "jq is needed"
@@ -425,6 +464,7 @@ mode_windows() {
   run omarchy-theme-set "$(theme_for "$appearance")"
   explorer_on
   taskmgr_on
+  lock_on
   apply_windows_look
   sync_auto_timer
   run hyprctl reload >/dev/null
@@ -451,6 +491,8 @@ mode_omarchy() {
   sync_auto_timer
   local theme; theme=$(cat "$PROFILE/theme" 2>/dev/null)
   if [[ -n $theme ]]; then run omarchy-theme-set "$theme"; fi
+  # After shell.json is back and read again: the shell writes the design there.
+  lock_off
   run hyprctl reload >/dev/null
   say "Omarchy mode is back."
 }
@@ -585,6 +627,7 @@ doctor() {
   check "OpenXplorer (File Explorer, optional)" 'command -v openxplorer' "tools/build-openxplorer.sh"
   check "OmaTask (Task Manager, optional)" 'command -v omatask' "tools/build-omatask.sh"
   check "Win11 icon theme (optional)" '[[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]' "yay -S win11-icon-theme-git"
+  check "Lock Screen Explorer (lock screen, optional)" '[[ -d $LOCK_PLUGIN ]]' "omarchy plugin add https://github.com/SirJul1337/omarchy-lock-explorer.git --enable, then winarchy mode windows"
   check "theme-set hook" '[[ -x $CONFIG/omarchy/hooks/theme-set.d/winarchy ]]' "run install.sh"
   check "Window Zones (drag snapping, optional)" '[[ -e $CONFIG/omarchy/plugins/io.github.derjungeherr.window-zones ]]' "omarchy plugin add https://github.com/DerJungeHerr/omarchy-window-zones --enable"
   say "mode: $(current_mode)"

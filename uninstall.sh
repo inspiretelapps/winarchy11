@@ -47,7 +47,7 @@ fi
 say "Removing files"
 for path in "$CONFIG"/omarchy/plugins/winarchy* "$CONFIG"/omarchy/themes/winarchy-11-* \
             "$CONFIG/hypr/winarchy.lua" "$BIN/winarchy" "$BIN/winarchy-update" \
-            "$CONFIG/omarchy/hooks/theme-set.d/winarchy" \
+            "$CONFIG/omarchy/hooks/theme-set.d/winarchy" "$CONFIG/omarchy/lock-designs/Windows-11.qml" \
             "$CONFIG/systemd/user/winarchy-appearance.service" "$CONFIG/systemd/user/winarchy-appearance.timer"; do
   [[ -e $path || -L $path ]] && run rm -rf "$path" && say "  $path"
 done
