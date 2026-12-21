@@ -25,6 +25,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 
+The Start icon (plugins/winarchy.taskbar/start-*.svg) is drawn after the Omarchy symbol
+(https://github.com/omacom/omarchy, licence above), split into four blocks.
+
 The Fluent UI System Icons licence is in plugins/winarchy-common/fonts/LICENSE.
 
 patches/openxplorer-winarchy.patch changes OpenXplorer (https://github.com/AKolenda/openxplorer)

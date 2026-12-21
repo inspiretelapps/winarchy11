@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -184,10 +185,18 @@ BarWidget {
         if (m.button === Qt.RightButton) root.openQuickLink(startButton)
         else root.toggleOverlay("winarchy.start", { mode: "start" })
       }
-      StartGlyph {
+      // Winarchy's logo: the Omarchy symbol, split into four blocks. Drawn on
+      // a 52 px grid so its lines and gaps land on whole pixels at the usual
+      // 26 px on a 2x screen.
+      Image {
+        readonly property int edge: Math.round(root.iconSize * 1.08)
         anchors.centerIn: parent
-        size: root.iconSize * 0.92
-        pressed: startButton.pressed
+        width: edge
+        height: edge
+        source: Qt.resolvedUrl(Prefs.get("startColor") ? "start-color.svg" : Win.dark ? "start-dark.svg" : "start-light.svg")
+        sourceSize: Qt.size(edge * Screen.devicePixelRatio, edge * Screen.devicePixelRatio)
+        scale: startButton.pressed ? 0.86 : 1
+        Behavior on scale { NumberAnimation { duration: Win.duration(100); easing.type: Easing.OutCubic } }
       }
     }
 

@@ -20,6 +20,7 @@ QtObject {
       "obsidian", "typora", "libreoffice-writer", "libreoffice-calc", "localsend", "xournalpp"
     ],
     taskbarAlignment: "center",
+    startColor: true,   // false: the Start icon in white or black, by theme
     showSearch: true,
     showTaskView: true,
     showBell: true,
