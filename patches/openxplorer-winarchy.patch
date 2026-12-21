@@ -354,7 +354,7 @@ index d8f7f6b7..de8d98b4 100644
 2.56.1
 
 
-From 09efa803fe82e7619b88982d0c8d61dd3f26c115 Mon Sep 17 00:00:00 2001
+From 0a9bc071e0ebe970ef4bf5c78a82b1408ab55278 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
 Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
@@ -362,7 +362,7 @@ Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
 
 ---
  native/crates/ox-app/resources/dark.css       |  2 +-
- .../crates/ox-app/resources/icons/SOURCES.md  |  5 ++++
+ .../crates/ox-app/resources/icons/SOURCES.md  |  6 ++++
  .../scalable/devices/ox-drive-48-color.svg    |  1 +
  .../devices/ox-drive-system-48-color.svg      |  1 +
  .../ox-drive-system-unlocked-48-color.svg     |  1 +
@@ -376,7 +376,7 @@ Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
  .../ox-app/src/properties/drive_facts.rs      | 28 +++++++++++++++++++
  .../crates/ox-app/src/properties/metadata.rs  | 17 ++++++++++-
  native/crates/ox-app/src/window/landing.rs    | 25 +++++++++++++++++
- 15 files changed, 109 insertions(+), 8 deletions(-)
+ 15 files changed, 110 insertions(+), 8 deletions(-)
  create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg
  create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
  create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
@@ -396,10 +396,10 @@ index e8c2b4d2..73f5f9be 100644
  
  /* Scroll bars and shadows */
 diff --git a/native/crates/ox-app/resources/icons/SOURCES.md b/native/crates/ox-app/resources/icons/SOURCES.md
-index 7f301ed3..9ef37b63 100644
+index 7f301ed3..b6a39329 100644
 --- a/native/crates/ox-app/resources/icons/SOURCES.md
 +++ b/native/crates/ox-app/resources/icons/SOURCES.md
-@@ -222,3 +222,8 @@ it.
+@@ -222,3 +222,9 @@ it.
  | `status/ox-warning-32-color.svg` | Fluent UI System Icons 1.1.343 | `icons/warning_32_color.svg` | d8013191359f101085880ce06483b8e660ad96b37360ef9c5bc25bd37ce368d9 |
  | `status/ox-weather-moon-20-symbolic.svg` | Fluent UI System Icons 1.1.343 | `icons/weather_moon_20_regular.svg` | b2d3062ea927710445bb892b35988e106978fc57fe37ede9cf37549eb0d58cd7 |
  | `status/ox-weather-sunny-20-symbolic.svg` | Fluent UI System Icons 1.1.343 | `icons/weather_sunny_20_regular.svg` | 488eef0eb62101ae3350dc2ae0c8ca77f4caacdcd56946dd0b503e63940b9b02 |
@@ -407,7 +407,8 @@ index 7f301ed3..9ef37b63 100644
 +**Winarchy's own art, not Fluent:** `ox-drive-48-color.svg`,
 +`ox-drive-system-48-color.svg`, `ox-drive-unlocked-48-color.svg` and
 +`ox-drive-system-unlocked-48-color.svg` (This PC's drives, after Windows'
-+drive pictures) are original drawings under the project's licence.
++drive pictures) are original drawings under the project's licence;
++the system drive carries Winarchy's logo, drawn after the Omarchy symbol (MIT).
 diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg
 new file mode 100644
 index 00000000..83ffed9a
@@ -418,19 +419,19 @@ index 00000000..83ffed9a
 \ No newline at end of file
 diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
 new file mode 100644
-index 00000000..02d06df5
+index 00000000..ddacb389
 --- /dev/null
 +++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
 @@ -0,0 +1 @@
-+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="win" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="18" y2="22"><stop offset="0" stop-color="#35b8f1"/><stop offset="1" stop-color="#0f7fd0"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><path fill="url(#win)" d="M0 4.500h8.400v8.400H0zM9.300 4.500h8.400v8.400H9.300zM0 13.800h8.400v8.400H0zM9.300 13.800h8.400v8.400H9.300z"/></svg>
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="logo-a" gradientUnits="userSpaceOnUse" x1="2" y1="4" x2="24" y2="24"><stop offset="0" stop-color="#0075D0"/><stop offset="1" stop-color="#2397DD"/></linearGradient><linearGradient id="logo-b" gradientUnits="userSpaceOnUse" x1="50" y1="3" x2="29" y2="24"><stop offset="0" stop-color="#92C444"/><stop offset="1" stop-color="#6DBC6A"/></linearGradient><linearGradient id="logo-c" gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="4" y2="50"><stop offset="0" stop-color="#16A2BC"/><stop offset="1" stop-color="#0E62A9"/></linearGradient><linearGradient id="logo-d" gradientUnits="userSpaceOnUse" x1="28" y1="28" x2="50" y2="50"><stop offset="0" stop-color="#34B17C"/><stop offset="1" stop-color="#098482"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><g transform="translate(0 3.500) scale(.38)"><path fill="url(#logo-a)" d="M24 0L24 14L14 14L14 24L0 24L0 4.5A4.5 4.5 0 0 1 4.5 0ZM5 5L5 19L9 19L9 9L19 9L19 5Z"/><path fill="url(#logo-b)" d="M38 24L38 14L34 14L34 9L43 9L43 24ZM47 24L47 5L28 5L28 0L47.5 0A4.5 4.5 0 0 1 52 4.5L52 24Z"/><path fill="url(#logo-c)" d="M9 43L9 33L5 33L5 47L19 47L19 43ZM4.5 52A4.5 4.5 0 0 1 0 47.5L0 28L14 28L14 38L24 38L24 52Z"/><path fill="url(#logo-d)" d="M28 43L28 38L38 38L38 28L43 28L43 43ZM32 52L32 47L47 47L47 28L52 28L52 47.5A4.5 4.5 0 0 1 47.5 52Z"/></g></svg>
 \ No newline at end of file
 diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
 new file mode 100644
-index 00000000..609cbfd7
+index 00000000..bec32c8a
 --- /dev/null
 +++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
 @@ -0,0 +1 @@
-+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="win" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="18" y2="22"><stop offset="0" stop-color="#35b8f1"/><stop offset="1" stop-color="#0f7fd0"/></linearGradient><linearGradient id="body" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#aeb4ba"/><stop offset="0.25" stop-color="#e3e6e9"/><stop offset="0.6" stop-color="#cdd2d6"/><stop offset="1" stop-color="#9aa1a8"/></linearGradient><linearGradient id="band" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#1f86cf"/><stop offset="0.3" stop-color="#4db4f0"/><stop offset="1" stop-color="#1b78bd"/></linearGradient><linearGradient id="shackle" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="45" y2="0"><stop offset="0" stop-color="#b9bec3"/><stop offset="0.5" stop-color="#e4e7ea"/><stop offset="1" stop-color="#a3a9af"/></linearGradient><linearGradient id="key" gradientUnits="userSpaceOnUse" x1="37" y1="33" x2="37" y2="43"><stop offset="0" stop-color="#eceef0"/><stop offset="1" stop-color="#a9afb5"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><path fill="url(#win)" d="M0 4.500h8.400v8.400H0zM9.300 4.500h8.400v8.400H9.300zM0 13.800h8.400v8.400H0zM9.300 13.800h8.400v8.400H9.300z"/><path fill="none" stroke="#8b9198" stroke-width="3.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="none" stroke="url(#shackle)" stroke-width="2.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="url(#body)" d="M27.200 15.500h20.600v18.300c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><path fill="url(#band)" d="M28.200 14.600h18.600c.6 0 1 .4 1 1v1.900H27.200v-1.900c0-.6.4-1 1-1zM27.200 31.900h20.600v1.900c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><circle cx="37.500" cy="37.700" r="5" fill="url(#key)" stroke="#858b92" stroke-width=".7"/><path fill="#5d646b" d="M37.500 35.200a1.400 1.400 0 0 1 .7 2.600v2.300h-1.400v-2.300a1.400 1.400 0 0 1 .7-2.600z"/></svg>
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="logo-a" gradientUnits="userSpaceOnUse" x1="2" y1="4" x2="24" y2="24"><stop offset="0" stop-color="#0075D0"/><stop offset="1" stop-color="#2397DD"/></linearGradient><linearGradient id="logo-b" gradientUnits="userSpaceOnUse" x1="50" y1="3" x2="29" y2="24"><stop offset="0" stop-color="#92C444"/><stop offset="1" stop-color="#6DBC6A"/></linearGradient><linearGradient id="logo-c" gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="4" y2="50"><stop offset="0" stop-color="#16A2BC"/><stop offset="1" stop-color="#0E62A9"/></linearGradient><linearGradient id="logo-d" gradientUnits="userSpaceOnUse" x1="28" y1="28" x2="50" y2="50"><stop offset="0" stop-color="#34B17C"/><stop offset="1" stop-color="#098482"/></linearGradient><linearGradient id="body" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#aeb4ba"/><stop offset="0.25" stop-color="#e3e6e9"/><stop offset="0.6" stop-color="#cdd2d6"/><stop offset="1" stop-color="#9aa1a8"/></linearGradient><linearGradient id="band" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#1f86cf"/><stop offset="0.3" stop-color="#4db4f0"/><stop offset="1" stop-color="#1b78bd"/></linearGradient><linearGradient id="shackle" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="45" y2="0"><stop offset="0" stop-color="#b9bec3"/><stop offset="0.5" stop-color="#e4e7ea"/><stop offset="1" stop-color="#a3a9af"/></linearGradient><linearGradient id="key" gradientUnits="userSpaceOnUse" x1="37" y1="33" x2="37" y2="43"><stop offset="0" stop-color="#eceef0"/><stop offset="1" stop-color="#a9afb5"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><g transform="translate(0 3.500) scale(.38)"><path fill="url(#logo-a)" d="M24 0L24 14L14 14L14 24L0 24L0 4.5A4.5 4.5 0 0 1 4.5 0ZM5 5L5 19L9 19L9 9L19 9L19 5Z"/><path fill="url(#logo-b)" d="M38 24L38 14L34 14L34 9L43 9L43 24ZM47 24L47 5L28 5L28 0L47.5 0A4.5 4.5 0 0 1 52 4.5L52 24Z"/><path fill="url(#logo-c)" d="M9 43L9 33L5 33L5 47L19 47L19 43ZM4.5 52A4.5 4.5 0 0 1 0 47.5L0 28L14 28L14 38L24 38L24 52Z"/><path fill="url(#logo-d)" d="M28 43L28 38L38 38L38 28L43 28L43 43ZM32 52L32 47L47 47L47 28L52 28L52 47.5A4.5 4.5 0 0 1 47.5 52Z"/></g><path fill="none" stroke="#8b9198" stroke-width="3.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="none" stroke="url(#shackle)" stroke-width="2.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="url(#body)" d="M27.200 15.500h20.600v18.300c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><path fill="url(#band)" d="M28.200 14.600h18.600c.6 0 1 .4 1 1v1.900H27.200v-1.900c0-.6.4-1 1-1zM27.200 31.900h20.600v1.900c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><circle cx="37.500" cy="37.700" r="5" fill="url(#key)" stroke="#858b92" stroke-width=".7"/><path fill="#5d646b" d="M37.500 35.200a1.400 1.400 0 0 1 .7 2.600v2.300h-1.400v-2.300a1.400 1.400 0 0 1 .7-2.600z"/></svg>
 \ No newline at end of file
 diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg
 new file mode 100644
@@ -648,7 +649,7 @@ index 16729b69..ad0c0f24 100644
  /// kernel's mount table. Reading the table never mounts anything.
  pub(crate) fn mount_at(file: &gio::File) -> Option<MountFacts> {
 diff --git a/native/crates/ox-app/src/window/landing.rs b/native/crates/ox-app/src/window/landing.rs
-index c7bf1f0f..fdb040e3 100644
+index c7bf1f0f..b68581e8 100644
 --- a/native/crates/ox-app/src/window/landing.rs
 +++ b/native/crates/ox-app/src/window/landing.rs
 @@ -249,6 +249,12 @@ fn drive_tile(row: &VolumeRow, shape: Shape, order: usize) -> Tile {
@@ -669,7 +670,7 @@ index c7bf1f0f..fdb040e3 100644
  }
  
 +/// The colour picture of the drive `row`, as Windows draws one: the
-+/// Windows logo on the drive the system runs from, and an open padlock on
++/// Winarchy logo on the drive the system runs from, and an open padlock on
 +/// an encrypted drive that is unlocked. The marks are left out where they
 +/// would be too small to read.
 +fn drive_picture(row: &VolumeRow, pixels: i32) -> Icon {
