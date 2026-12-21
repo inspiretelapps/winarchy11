@@ -18,7 +18,8 @@
 --   * binds the Windows shortcuts (see BINDS below),
 --   * snaps the active window with Super + arrows,
 --   * blurs Winarchy's flyouts behind their acrylic,
---   * squares the corners of maximized windows.
+--   * squares the corners of maximized windows,
+--   * takes the shadow off windows that stand edge to edge.
 
 local M = {}
 
@@ -332,11 +333,84 @@ local function looks()
   hl.window_rule({ match = { class = "^io\\.winspace\\.Development$" }, ["hyprbars:no_bar"] = true })
 end
 
+-- ------------------------------------------------------------ side by side
+-- Two windows snapped next to each other read as one surface: a shadow from
+-- one onto the other only dirties the seam. Hyprland cannot draw a shadow on
+-- some sides of a window, so windows that share an edge have none, through a
+-- tag and a rule. It tells Lua nothing about a window being moved or resized,
+-- so a timer looks, and only while a visible desktop holds two windows.
+local TOUCHING = "winarchy-side-by-side"
+local CHECK_MS = 250
+
+local function tagged(win, tag)
+  for _, t in ipairs(win.tags or {}) do
+    if t == tag or t == tag .. "*" then return true end
+  end
+  return false
+end
+
+local function frame(win)
+  return { left = win.at.x, top = win.at.y, right = win.at.x + win.size.x, bottom = win.at.y + win.size.y }
+end
+
+-- Sharing an edge: one ends where the other begins, with the snapping gap
+-- between them at most, along a real length and not just at a corner.
+local function touching(a, b, slack)
+  local function meets(x, y) return math.abs(x - y) <= slack end
+  local rows = math.min(a.bottom, b.bottom) - math.max(a.top, b.top)
+  local columns = math.min(a.right, b.right) - math.max(a.left, b.left)
+  if rows > 40 and (meets(a.right, b.left) or meets(b.right, a.left)) then return true end
+  if columns <= 40 then return false end
+  -- A titlebar sits above the window's own box; not every window has one.
+  return meets(a.bottom, b.top) or meets(b.bottom, a.top)
+    or meets(a.bottom, b.top - TITLEBAR) or meets(b.bottom, a.top - TITLEBAR)
+end
+
+local function side_by_side()
+  local shown = {}
+  for _, win in ipairs(hl.get_windows()) do
+    if win.mapped and not win.hidden and win.floating and win.workspace and win.workspace.visible then
+      local id = win.workspace.id
+      shown[id] = shown[id] or {}
+      table.insert(shown[id], { win = win, box = frame(win) })
+    end
+  end
+
+  local slack, several = gap() + 4, false
+  for _, list in pairs(shown) do
+    if #list > 1 then several = true end
+    for i, one in ipairs(list) do
+      local on = false
+      for j, other in ipairs(list) do
+        if i ~= j and touching(one.box, other.box, slack) then on = true break end
+      end
+      if on ~= tagged(one.win, TOUCHING) then
+        hl.dispatch(hl.dsp.window.tag({ tag = (on and "+" or "-") .. TOUCHING, window = "address:" .. one.win.address }))
+      end
+    end
+  end
+  return several
+end
+
+local function seams()
+  hl.window_rule({ match = { tag = TOUCHING }, no_shadow = true })
+  local timer
+  local function check()
+    local ok, several = pcall(side_by_side)
+    timer:set_enabled(ok and several)
+  end
+  timer = hl.timer(check, { type = "repeat", timeout = CHECK_MS })
+  for _, event in ipairs({ "window.open", "window.destroy", "window.move_to_workspace", "window.update_state", "workspace.active", "window.active" }) do
+    hl.on(event, function() timer:set_enabled(true) end)
+  end
+end
+
 function M.apply()
   if not M.active() then return end
   pcall(titlebars)
   pcall(binds)
   pcall(looks)
+  pcall(seams)
 end
 
 return M

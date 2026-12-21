@@ -32,8 +32,8 @@ hl.config({
       range = 32,
       render_power = 3,
       offset = "0 8",
-      color = "rgba(00000038)",
-      color_inactive = "rgba(0000001f)",
+      color = "rgba(00000027)",
+      color_inactive = "rgba(00000016)",
     },
   },
 })
