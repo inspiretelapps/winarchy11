@@ -103,8 +103,30 @@ Column {
     visible: Sys.hasBattery
     icon: Sys.batteryIcon
     title: Sys.batteryPercent + "%"
-    description: Sys.charging ? page.tr.t("Charging") : (Sys.batteryTime || page.tr.t("On battery"))
+    description: {
+      var parts = []
+      parts.push(Sys.charging ? page.tr.t("Charging") : (Sys.batteryTime || page.tr.t("On battery")))
+      if (Sys.batteryWatts !== "") parts.push(Sys.batteryWatts)
+      return parts.join(" · ")
+    }
     last: false
+  }
+  SettingCard {
+    visible: Sys.hasBattery
+    icon: "battery_charge"
+    title: page.tr.t("Show battery percentage")
+    description: page.tr.t("Show the percentage next to the battery icon on the taskbar")
+    first: false
+    last: false
+    ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Prefs.get("showBatteryPercent") === true; onToggled: function(on) { Prefs.set("showBatteryPercent", on) } }
+  }
+  SettingCard {
+    icon: "timer"
+    title: page.tr.t("Stay awake icon")
+    description: page.tr.t("Show the stay awake toggle icon on the taskbar")
+    first: false
+    last: false
+    ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Prefs.get("showStayAwake") !== false; onToggled: function(on) { Prefs.set("showStayAwake", on) } }
   }
   SettingCard {
     icon: "battery_saver"

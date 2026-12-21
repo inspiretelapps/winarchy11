@@ -23,6 +23,8 @@ QtObject {
     showSearch: true,
     showTaskView: true,
     showBell: true,
+    showBatteryPercent: false,
+    showStayAwake: true,
     desktopIndicator: false,
     transparency: true,
     showRecommended: true,

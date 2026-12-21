@@ -7,11 +7,12 @@ import qs.Commons as Commons
 import "../winarchy-common"
 
 // Windows 11 Quick Settings, above the tray: toggles for Wi-Fi, Bluetooth,
-// airplane mode, night light, do not disturb and accessibility, brightness
-// and volume sliders, and the battery. Every control reads and changes the
+// airplane mode, night light, do not disturb and accessibility, the
+// brightness slider, live connection details, and the battery. Volume has its
+// own page, behind the taskbar's speaker. Every control reads and changes the
 // real system state.
 //
-// Payload: {"page": "main" | "wifi" | "bluetooth" | "audio" | "access"}.
+// Payload: {"page": "main" | "wifi" | "bluetooth" | "audio" | "access" | "battery"}.
 Item {
   id: root
 
@@ -27,7 +28,7 @@ Item {
   function open(payloadJson) {
     var payload = {}
     try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) { payload = {} }
-    root.page = ["wifi", "bluetooth", "audio", "access"].indexOf(payload.page) >= 0 ? payload.page : "main"
+    root.page = ["wifi", "bluetooth", "audio", "access", "battery"].indexOf(payload.page) >= 0 ? payload.page : "main"
     Sys.refresh()
     access.refresh()
     root.opened = true
@@ -89,10 +90,17 @@ Item {
     }
   }
 
+  Timer {
+    interval: 3000
+    running: root.opened && root.page === "battery"
+    repeat: true
+    onTriggered: Sys.refreshBattery()
+  }
+
   readonly property real cardW: Win.px(360)
   readonly property real pad: Win.px(20)
   readonly property real footerH: Win.px(48)
-  readonly property real mainH: Win.px(20) + 2 * (Win.px(78) + Win.px(8)) + Win.px(4) + 2 * Win.px(48) + Win.px(12) + root.footerH
+  readonly property real mainH: netStats.y + netStats.height + Win.px(16) + root.footerH
 
   Flyout {
     id: flyout
@@ -100,7 +108,10 @@ Item {
     align: "right"
     namespace: "winarchy-quicksettings"
     cardWidth: root.cardW
-    cardHeight: root.page === "main" ? root.mainH : Math.max(root.mainH, Win.px(420))
+    cardHeight: root.page === "main" ? root.mainH
+      : root.page === "battery" ? batteryPage.desiredHeight + root.footerH
+      : root.page === "audio" ? audioPage.desiredHeight + root.footerH
+      : Win.px(420)
     cardColor: Win.acrylic
     onDismissed: root.dismiss()
 
@@ -191,35 +202,17 @@ Item {
               onMoved: function(v) { Sys.setBrightness(Math.max(0.01, v)) }
             }
           }
-          Item {
-            width: parent.width
-            height: Win.px(48)
-            SubtleButton {
-              id: speaker
-              anchors.verticalCenter: parent.verticalCenter
-              width: Win.px(34); height: Win.px(34)
-              onClicked: Sys.toggleMute()
-              FluentIcon { anchors.centerIn: parent; name: Sys.volumeIcon; size: Win.px(18) }
-            }
-            Slider {
-              id: volume
-              anchors.left: speaker.right
-              anchors.leftMargin: Win.px(4)
-              anchors.right: audioMore.left
-              anchors.rightMargin: Win.px(8)
-              anchors.verticalCenter: parent.verticalCenter
-              value: Sys.muted ? 0 : Sys.volume
-              onMoved: function(v) { Sys.setVolume(v) }
-            }
-            SubtleButton {
-              id: audioMore
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              width: Win.px(34); height: Win.px(34)
-              onClicked: root.page = "audio"
-              FluentIcon { anchors.centerIn: parent; name: "chevron_right"; size: Win.px(12) }
-            }
-          }
+        }
+
+        // Loaded by URL while the flyout shows, so nothing is probed after.
+        Loader {
+          id: netStats
+          anchors.top: sliders.bottom
+          anchors.topMargin: Win.px(8)
+          x: Win.px(16)
+          width: root.cardW - 2 * x
+          active: flyout.shown
+          source: Qt.resolvedUrl("NetworkStats.qml")
         }
       }
 
@@ -302,19 +295,27 @@ Item {
       }
 
       // ----------------------------------------------------------- audio
+      // Output devices, then the volume, in a card only as tall as they need.
       Item {
+        id: audioPage
+        readonly property real desiredHeight: audioHeader.height + sinkList.wantedHeight + Win.px(8)
+          + audioVolCard.height + Win.px(12) + audioMore2.height
         anchors.top: parent.top
         anchors.bottom: footer.top
         width: parent.width
         visible: root.page === "audio"
 
         PageHeader { id: audioHeader; width: parent.width; title: tr.t("sound"); onBack: root.page = "main" }
+
         ListView {
           id: sinkList
+          // Scrolls past five devices.
+          readonly property real wantedHeight: Math.min(count, 5) * (Win.px(52) + spacing)
           anchors.top: audioHeader.bottom
-          anchors.bottom: audioMore2.top
-          x: Win.px(8)
-          width: parent.width - Win.px(16)
+          anchors.bottom: audioVolCard.top
+          anchors.bottomMargin: Win.px(8)
+          x: Win.px(16)
+          width: parent.width - Win.px(32)
           clip: true
           spacing: Win.px(2)
           model: Sys.sinks
@@ -329,6 +330,49 @@ Item {
             onClicked: Sys.setSink(modelData)
           }
         }
+
+        Rectangle {
+          id: audioVolCard
+          anchors.bottom: audioMore2.top
+          anchors.bottomMargin: Win.px(12)
+          x: Win.px(16)
+          width: parent.width - Win.px(32)
+          height: Win.px(52)
+          radius: Win.radiusControl + 2
+          color: Win.card
+          border.width: 1
+          border.color: Win.strokeCard
+
+          SubtleButton {
+            id: audioPageMute
+            x: Win.px(8)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Win.px(34); height: Win.px(34)
+            onClicked: Sys.toggleMute()
+            FluentIcon { anchors.centerIn: parent; name: Sys.volumeIcon; size: Win.px(18) }
+          }
+          Slider {
+            anchors.left: audioPageMute.right
+            anchors.leftMargin: Win.px(6)
+            anchors.right: audioPct.left
+            anchors.rightMargin: Win.px(10)
+            anchors.verticalCenter: parent.verticalCenter
+            value: Sys.muted ? 0 : Sys.volume
+            onMoved: function(v) { Sys.setVolume(v) }
+          }
+          Label {
+            id: audioPct
+            anchors.right: parent.right
+            anchors.rightMargin: Win.px(12)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(Win.px(32), implicitWidth)
+            horizontalAlignment: Text.AlignRight
+            text: Sys.muted ? tr.t("muted") : Math.round(Sys.volume * 100) + "%"
+            font.pixelSize: Win.caption
+            secondary: Sys.muted
+          }
+        }
+
         MoreLink {
           id: audioMore2
           anchors.bottom: parent.bottom
@@ -387,6 +431,18 @@ Item {
         }
       }
 
+      // ----------------------------------------------------------- battery
+      BatteryPage {
+        id: batteryPage
+        anchors.top: parent.top
+        anchors.bottom: footer.top
+        width: parent.width
+        visible: root.page === "battery"
+        tr: tr
+        onBack: root.page = "main"
+        onMore: root.settings("system")
+      }
+
       // ---------------------------------------------------------- footer
       Rectangle {
         id: footer
@@ -405,7 +461,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           height: Win.px(36)
           width: batteryRow.implicitWidth + Win.px(16)
-          onClicked: root.settings("system")
+          checked: root.page === "battery"
+          onClicked: root.page = root.page === "battery" ? "main" : "battery"
           Row {
             id: batteryRow
             anchors.centerIn: parent
@@ -413,8 +470,11 @@ Item {
             FluentIcon { anchors.verticalCenter: parent.verticalCenter; name: Sys.hasBattery ? Sys.batteryIcon : "plug_connected"; size: Win.px(18) }
             Label {
               anchors.verticalCenter: parent.verticalCenter
-              text: !Sys.hasBattery ? tr.t("noBattery")
-                : Sys.charging ? tr.t("batteryCharging").arg(Sys.batteryPercent) : tr.t("battery").arg(Sys.batteryPercent)
+              text: {
+                if (!Sys.hasBattery) return tr.t("noBattery")
+                var base = Sys.charging ? tr.t("batteryCharging").arg(Sys.batteryPercent) : tr.t("battery").arg(Sys.batteryPercent)
+                return Sys.batteryWatts !== "" ? base + " · " + Sys.batteryWatts : base
+              }
               font.pixelSize: Win.caption
             }
           }

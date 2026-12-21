@@ -5,6 +5,7 @@ singleton Sys 1.0 Sys.qml
 singleton Notes 1.0 Notes.qml
 FluentIcon 1.0 FluentIcon.qml
 WifiIcon 1.0 WifiIcon.qml
+BatteryIcon 1.0 BatteryIcon.qml
 Label 1.0 Label.qml
 Surface 1.0 Surface.qml
 SubtleButton 1.0 SubtleButton.qml

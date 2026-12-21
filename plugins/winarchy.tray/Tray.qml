@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -26,6 +27,63 @@ BarWidget {
     return false
   }
   readonly property bool showBell: Prefs.get("showBell") !== false
+  readonly property bool showBatteryPercent: Prefs.get("showBatteryPercent") === true
+  readonly property bool showStayAwake: Prefs.get("showStayAwake") !== false
+  readonly property var idleService: root.shellRef && typeof root.shellRef.firstPartyServiceFor === "function"
+    ? root.shellRef.firstPartyServiceFor("omarchy.idle") : null
+  property bool stayAwakeLocal: false
+  readonly property bool stayAwake: idleService ? idleService.stayAwake : stayAwakeLocal
+  Component.onCompleted: {
+    Sys.refreshBattery()
+    stayAwakeProbe.running = true
+  }
+
+  function refreshStayAwake() {
+    if (!root.idleService && !stayAwakeProbe.running && !stayAwakeToggleProc.running)
+      stayAwakeProbe.running = true
+  }
+  function toggleStayAwake() {
+    if (root.idleService) {
+      root.idleService.setIdleEnabled(root.stayAwake)
+      return
+    }
+    var target = !root.stayAwakeLocal
+    root.stayAwakeLocal = target
+    stayAwakeToggleProc.command = ["omarchy-toggle-idle", target ? "stay-awake" : "allow-idle"]
+    stayAwakeToggleProc.running = true
+  }
+
+  FileView {
+    id: stayAwakeDirWatcher
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/indicators"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.refreshStayAwake()
+  }
+  Process {
+    id: stayAwakeProbe
+    command: ["omarchy-toggle-idle", "status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var parsed = JSON.parse(String(text).trim())
+          if (parsed && typeof parsed.enabled === "boolean") root.stayAwakeLocal = parsed.enabled
+        } catch (e) {}
+      }
+    }
+  }
+  Process {
+    id: stayAwakeToggleProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var out = String(text).trim()
+        if (out === "disabled") root.stayAwakeLocal = true
+        else if (out === "enabled") root.stayAwakeLocal = false
+      }
+    }
+  }
 
   readonly property var shellRef: root.bar ? root.bar.shell : null
 
@@ -59,37 +117,129 @@ BarWidget {
       sourceComponent: HiddenIcons { bar: root.bar }
     }
 
-    // Network, volume, battery: one hover target, like Windows.
+    // Stay awake toggle (mirrors Omarchy's coffee-mug idle indicator).
     SubtleButton {
-      id: quick
+      id: stayAwakeBtn
+      visible: root.showStayAwake
       height: Win.px(40)
-      width: quickRow.implicitWidth + Win.px(20)
+      width: Win.px(36)
       anchors.verticalCenter: parent.verticalCenter
-      acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: function(m) {
-        if (m.button === Qt.MiddleButton) Sys.toggleMute()
-        else root.toggleOverlay("winarchy.quicksettings", {})
+        if (m.button === Qt.RightButton) root.openStayAwakeMenu()
+        else root.toggleStayAwake()
       }
       onHoveredChanged: {
+        if (hovered) root.refreshStayAwake()
         if (!root.bar) return
-        if (hovered) root.bar.showTooltip(quick, root.quickTooltip())
-        else root.bar.hideTooltip(quick)
+        if (hovered) root.bar.showTooltip(stayAwakeBtn, root.stayAwake ? tr.t("allowIdleLock") : tr.t("stayAwake"))
+        else root.bar.hideTooltip(stayAwakeBtn)
       }
-      WheelHandler {
-        onWheel: function(e) { Sys.setVolume(Sys.volume + (e.angleDelta.y > 0 ? 0.02 : -0.02)) }
-      }
-      Row {
-        id: quickRow
+      Text {
         anchors.centerIn: parent
-        spacing: Win.px(10)
-        // The Wi-Fi fan is wide and low, so it needs a bigger box than the speaker.
-        FluentIcon { name: Sys.networkIcon; size: Win.px(Sys.networkIcon.indexOf("wifi") === 0 ? 20 : 16); anchors.verticalCenter: parent.verticalCenter }
-        FluentIcon { name: Sys.volumeIcon; size: Win.px(16); anchors.verticalCenter: parent.verticalCenter }
+        textFormat: Text.PlainText
+        text: ""
+        font.family: root.bar ? root.bar.fontFamily : Style.font.family
+        font.pixelSize: Win.px(18)
+        color: root.stayAwake ? Win.text : (stayAwakeBtn.hovered ? Win.textSecondary : Qt.rgba(Win.text.r, Win.text.g, Win.text.b, 0.42))
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignHCenter
+      }
+    }
+
+    // Network, volume, battery: each icon is sized to match Wi-Fi visually
+    // and vertically centered to the pixel. Wi-Fi opens full Quick Settings,
+    // speaker opens Sound directly, and battery opens Power & battery.
+    Row {
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: 0
+
+      SubtleButton {
+        id: wifiBtn
+        height: Win.px(40)
+        width: Win.px(34)
+        anchors.verticalCenter: parent.verticalCenter
+        acceptedButtons: Qt.LeftButton
+        onClicked: root.toggleOverlay("winarchy.quicksettings", {})
+        onHoveredChanged: {
+          if (!root.bar) return
+          if (hovered) root.bar.showTooltip(wifiBtn, root.wifiTooltip())
+          else root.bar.hideTooltip(wifiBtn)
+        }
         FluentIcon {
-          visible: Sys.hasBattery
-          name: Sys.batteryIcon
-          size: Win.px(16)
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.centerIn: parent
+          name: Sys.networkIcon
+          size: Win.px(Sys.networkIcon.indexOf("wifi") === 0 ? 20 : 18)
+        }
+      }
+
+      SubtleButton {
+        id: volumeBtn
+        height: Win.px(40)
+        width: Win.px(34)
+        anchors.verticalCenter: parent.verticalCenter
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        onClicked: function(m) {
+          if (m.button === Qt.MiddleButton) Sys.toggleMute()
+          else root.toggleOverlay("winarchy.quicksettings", { page: "audio" })
+        }
+        onHoveredChanged: {
+          if (!root.bar) return
+          if (hovered) root.bar.showTooltip(volumeBtn, root.volumeTooltip())
+          else root.bar.hideTooltip(volumeBtn)
+        }
+        WheelHandler {
+          onWheel: function(e) { Sys.setVolume(Sys.volume + (e.angleDelta.y > 0 ? 0.02 : -0.02)) }
+        }
+        FluentIcon {
+          anchors.centerIn: parent
+          anchors.verticalCenterOffset: Win.px(1)
+          name: Sys.volumeIcon
+          size: Win.px(19)
+        }
+      }
+
+      SubtleButton {
+        id: batteryBtn
+        visible: Sys.hasBattery
+        height: Win.px(40)
+        width: Math.max(Win.px(38), batteryTrayCol.implicitWidth + Win.px(12))
+        anchors.verticalCenter: parent.verticalCenter
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: function(m) {
+          if (m.button === Qt.RightButton) root.openBatteryMenu()
+          else root.toggleOverlay("winarchy.quicksettings", { page: "battery" })
+        }
+        onHoveredChanged: {
+          if (!root.bar) return
+          if (hovered) root.bar.showTooltip(batteryBtn, root.batteryTooltip())
+          else root.bar.hideTooltip(batteryBtn)
+        }
+        Column {
+          id: batteryTrayCol
+          anchors.centerIn: parent
+          anchors.verticalCenterOffset: root.showBatteryPercent ? Win.px(1) : Win.px(2)
+          spacing: Win.px(1)
+          BatteryIcon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Win.px(22)
+            height: Win.px(11)
+            level: Sys.batteryPercent
+            charging: Sys.charging && !Sys.discharging
+            holding: Sys.batteryLimitState === "on" && !Sys.discharging && Sys.batteryStateText !== "charging" && Sys.batteryWattsValue <= 0.2
+            full: Sys.batteryStateText === "fully-charged"
+          }
+          Label {
+            visible: root.showBatteryPercent
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: Sys.batteryPercent + "%"
+            font.pixelSize: Win.px(9)
+            topPadding: 0
+            bottomPadding: 0
+            lineHeight: 0.9
+            color: (Sys.batteryPercent <= 15 && Sys.discharging) ? Win.danger : Win.textSecondary
+            strong: true
+          }
         }
       }
     }
@@ -189,6 +339,26 @@ BarWidget {
   }
 
   ContextMenu { id: clockMenu; menuWidth: Win.px(240) }
+  ContextMenu { id: batteryMenu; menuWidth: Win.px(250) }
+  ContextMenu { id: stayAwakeMenu; menuWidth: Win.px(230) }
+
+  function openStayAwakeMenu() {
+    if (root.bar) root.bar.hideTooltip(stayAwakeBtn)
+    stayAwakeMenu.popup(stayAwakeBtn, stayAwakeBtn.width - stayAwakeMenu.menuWidth, 0, [
+      { text: tr.t(root.stayAwake ? "allowIdleLock" : "stayAwake"), icon: root.stayAwake ? "sleep" : "timer", action: function() { root.toggleStayAwake() } },
+      { separator: true },
+      { text: tr.t("hideStayAwake"), icon: "eye_off", action: function() { Prefs.set("showStayAwake", false) } }
+    ])
+  }
+
+  function openBatteryMenu() {
+    if (root.bar) root.bar.hideTooltip(batteryBtn)
+    batteryMenu.popup(batteryBtn, batteryBtn.width - batteryMenu.menuWidth, 0, [
+      { text: tr.t(root.showBatteryPercent ? "hideBatteryPercent" : "showBatteryPercent"), icon: "battery_charge", action: function() { Prefs.set("showBatteryPercent", !root.showBatteryPercent) } },
+      { separator: true },
+      { text: tr.t("powerSettings"), icon: "settings", action: function() { root.toggleOverlay("winarchy.settings", { page: "system", section: "power" }) } }
+    ])
+  }
 
   function openClockMenu() {
     if (root.bar) root.bar.hideTooltip(clock)
@@ -201,11 +371,27 @@ BarWidget {
     ])
   }
 
-  function quickTooltip() {
+  function profileLabel(id) {
+    if (id === "power-saver") return tr.t("profileSaver")
+    if (id === "performance") return tr.t("profilePerformance")
+    if (id === "balanced") return tr.t("profileBalanced")
+    return ""
+  }
+
+  function batteryTooltip() {
     var lines = []
-    lines.push(Sys.online ? tr.t("network").arg(Sys.networkName) : tr.t("noNetwork"))
-    lines.push(Sys.muted ? tr.t("muted") : tr.t("volume").arg(Math.round(Sys.volume * 100)))
-    if (Sys.hasBattery) lines.push((Sys.charging ? tr.t("batteryCharging") : tr.t("battery")).arg(Sys.batteryPercent))
+    lines.push((Sys.charging ? tr.t("batteryCharging") : tr.t("battery")).arg(Sys.batteryPercent))
+    if (Sys.batteryWatts !== "") lines.push(tr.t("powerUsage").arg(Sys.batteryWatts))
+    var mode = root.profileLabel(Sys.activePowerProfile)
+    if (mode !== "") lines.push(tr.t("powerMode").arg(mode))
     return lines.join("\n")
+  }
+
+  function wifiTooltip() {
+    return Sys.online ? tr.t("network").arg(Sys.networkName) : tr.t("noNetwork")
+  }
+
+  function volumeTooltip() {
+    return Sys.muted ? tr.t("muted") : tr.t("volume").arg(Math.round(Sys.volume * 100))
   }
 }

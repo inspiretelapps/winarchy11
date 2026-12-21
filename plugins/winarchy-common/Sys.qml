@@ -108,6 +108,56 @@ QtObject {
     var h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60)
     return h > 0 ? h + " h " + m + " min" : m + " min"
   }
+  readonly property bool discharging: hasBattery && (
+    batteryStateText !== "" ? batteryStateText === "discharging"
+    : battery.state === UPowerDeviceState.Discharging || !!UPower.onBattery
+  )
+  // Power draw/charge rate (e.g. "6.9W"). Uses omarchy-battery-status when
+  // refreshed (reads live sysfs power_now, including signed Apple Silicon
+  // readings), falling back to UPower's reactive changeRate.
+  property string batteryRateText: ""
+  property string batteryStateText: ""
+  property string batteryTimeText: ""
+  property string batterySizeText: ""
+  property string batteryHealthText: ""
+  property string batteryLimitState: ""
+  property string batteryThresholdText: ""
+  readonly property real batteryWattsValue: {
+    if (batteryRateText !== "") {
+      var parsed = parseFloat(batteryRateText.replace(/[^0-9.,-]/g, "").replace(",", "."))
+      if (isFinite(parsed) && parsed >= 0) return parsed
+    }
+    return hasBattery ? Math.abs(Number(battery.changeRate || 0)) : 0
+  }
+  readonly property string batteryWatts: {
+    if (!hasBattery) return ""
+    if (batteryRateText !== "") return batteryRateText
+    var w = Math.abs(Number(battery.changeRate || 0))
+    if (!(w > 0)) return ""
+    var r = Math.round(w * 10) / 10
+    return (r % 1 === 0 ? String(r) : r.toFixed(1)) + "W"
+  }
+  // Power profiles via Omarchy's helpers (avoids Quickshell's synchronous
+  // PowerProfiles DBus init that can stall shell startup).
+  property var powerProfiles: []
+  property string activePowerProfile: ""
+  property string _pendingProfile: ""
+
+  function refreshBattery() {
+    if (hasBattery && !batteryProc.running) batteryProc.running = true
+    if (!profilesProc.running) profilesProc.running = true
+  }
+  function setPowerProfile(profile) {
+    if (!profile) return
+    activePowerProfile = profile
+    if (profileSetProc.running) {
+      _pendingProfile = profile
+      return
+    }
+    _pendingProfile = ""
+    profileSetProc.command = ["omarchy-powerprofiles-set", discharging ? "battery" : "ac", profile]
+    profileSetProc.running = true
+  }
 
   // ------------------------------------------- command-backed state
   property bool airplane: false
@@ -120,6 +170,7 @@ QtObject {
     nightProc.running = true
     dndProc.running = true
     brightProc.running = true
+    refreshBattery()
   }
 
   function setAirplane(on) {
@@ -184,4 +235,61 @@ QtObject {
     }
   }
   property Process brightSet: Process {}
+  property Process batteryProc: Process {
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text).split("\n")
+        var map = {}
+        for (var i = 0; i < lines.length; i++) {
+          var tab = lines[i].indexOf("\t")
+          if (tab > 0) map[lines[i].slice(0, tab)] = lines[i].slice(tab + 1).trim()
+        }
+        if (Object.keys(map).length === 0) return
+        if (map.rate !== undefined) sys.batteryRateText = map.rate
+        if (map.state !== undefined) sys.batteryStateText = map.state
+        sys.batteryTimeText = map.time || ""
+        sys.batterySizeText = map.size || ""
+        sys.batteryHealthText = map.health || ""
+        sys.batteryLimitState = map.limit_state || ""
+        sys.batteryThresholdText = map.threshold || ""
+      }
+    }
+  }
+  property Process profilesProc: Process {
+    command: ["omarchy-powerprofiles-list", "--active-state"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text).split("\n")
+        var list = []
+        var active = ""
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim()
+          if (!line) continue
+          var parts = line.split("\t")
+          var name = parts[0].trim()
+          if (!name) continue
+          list.push(name)
+          if (parts[1] && parts[1].trim() === "1") active = name
+        }
+        if (list.length === 0) return
+        sys.powerProfiles = list
+        if (active && !profileSetProc.running) sys.activePowerProfile = active
+      }
+    }
+  }
+  property Process profileSetProc: Process {
+    onExited: function() {
+      var queued = sys._pendingProfile
+      sys._pendingProfile = ""
+      if (queued && queued !== "") {
+        command = ["omarchy-powerprofiles-set", sys.discharging ? "battery" : "ac", queued]
+        running = true
+        return
+      }
+      if (!profilesProc.running) profilesProc.running = true
+    }
+  }
 }
