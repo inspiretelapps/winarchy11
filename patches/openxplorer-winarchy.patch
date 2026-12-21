@@ -1,7 +1,7 @@
-From 3d0259143e754f3f4386c8e3b52e01d2015088ba Mon Sep 17 00:00:00 2001
+From 75d0df7a683254c434b55674360dca16f694b818 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:29:49 +0200
-Subject: [PATCH 1/4] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
+Subject: [PATCH 1/7] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
  caption layout
 
 ---
@@ -31,10 +31,10 @@ index 87e59e13..d7dc5275 100644
 2.56.1
 
 
-From a8f304a65aa6bda35ceab5390d57bf7b6672487c Mon Sep 17 00:00:00 2001
+From ce179528fd944b3859ddb9adcbd36e32c31202fa Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:53:41 +0200
-Subject: [PATCH 2/4] Local: open the app's own pages (ox:pc, trash:///) from
+Subject: [PATCH 2/7] Local: open the app's own pages (ox:pc, trash:///) from
  the command line
 
 ---
@@ -76,10 +76,10 @@ index b40f4628..8ab9fc8e 100644
 2.56.1
 
 
-From 54ed9a70de1b79a6fcbee5a7d03e5a0880f34265 Mon Sep 17 00:00:00 2001
+From 538870e50647c987e5d3613ab9fbe258c56bbe16 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:59:46 +0200
-Subject: [PATCH 3/4] Local: accept the app's own pages in the launching
+Subject: [PATCH 3/7] Local: accept the app's own pages in the launching
  process's check too
 
 ---
@@ -111,10 +111,10 @@ index d7dc5275..d96bf84d 100644
 2.56.1
 
 
-From 15e5f8e88cc0a607b3408d07b6070b920207cd52 Mon Sep 17 00:00:00 2001
+From 28c268ce5a756e65dc8aa8aa1d9b5f3fb7dcbb51 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 21:18:57 +0200
-Subject: [PATCH 4/4] Local: Set as desktop background in a picture's
+Subject: [PATCH 4/7] Local: Set as desktop background in a picture's
  right-click menu
 
 Uses Omarchy's omarchy-theme-bg-set where it is installed, for the command
@@ -212,6 +212,484 @@ index fcc689a9..90e8c783 100644
          let Some(portal) = self.wallpaper_portal() else {
              self.show_result_dialog(
                  &ox_core::i18n::gettext("Set as background"),
+-- 
+2.56.1
+
+
+From 9cb58cf4c1b5ac43cd0bbdd67fdb963406464f09 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Mon, 21 Dec 2026 21:00:43 +0200
+Subject: [PATCH 5/7] Local: the Minimize button uses Winarchy's own minimize
+
+---
+ .../ox-app/src/window/caption_buttons.rs      | 23 +++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/native/crates/ox-app/src/window/caption_buttons.rs b/native/crates/ox-app/src/window/caption_buttons.rs
+index 7e1c913b..b0b7ca33 100644
+--- a/native/crates/ox-app/src/window/caption_buttons.rs
++++ b/native/crates/ox-app/src/window/caption_buttons.rs
+@@ -15,9 +15,9 @@
+ //! window controls do: it starts when the widget gets a root window and
+ //! stops when it loses it, so the window template only names its side.
+ 
+-use gtk::glib;
+ use gtk::prelude::*;
+ use gtk::subclass::prelude::*;
++use gtk::{gio, glib};
+ 
+ use crate::icons::{self, Icon};
+ 
+@@ -296,15 +296,34 @@ impl CaptionButtons {
+     }
+ }
+ 
++/// Winarchy (local patch): Hyprland cannot minimise a window, so GTK keeps
++/// `window.minimize` disabled there. On Winarchy's desktop, which sets
++/// `OPENXPLORER_DECORATION_LAYOUT`, its own command puts the active window
++/// (the one just clicked) away to the taskbar.
++fn winarchy() -> Option<std::path::PathBuf> {
++    std::env::var_os("OPENXPLORER_DECORATION_LAYOUT")?;
++    glib::find_program_in_path("winarchy")
++}
++
+ fn caption_button(caption: Caption, state: WindowState) -> gtk::Button {
+     let tooltip = caption.tooltip(state);
+     let button = gtk::Button::builder()
+         .child(&icons::image(caption.glyph(state), GLYPH_SIZE))
+         .tooltip_text(tooltip)
+-        .action_name(caption.action())
+         .focus_on_click(false)
+         .css_classes(["caption", caption.css_class()])
+         .build();
++    match winarchy().filter(|_| caption == Caption::Minimize) {
++        Some(program) => {
++            button.connect_clicked(move |_| {
++                let command = [program.as_os_str(), "minimize".as_ref()];
++                if let Err(error) = gio::Subprocess::newv(&command, gio::SubprocessFlags::NONE) {
++                    glib::g_warning!("OpenXplorer", "winarchy minimize: {error}");
++                }
++            });
++        }
++        None => button.set_action_name(Some(&caption.action())),
++    }
+     button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+     button
+ }
+-- 
+2.56.1
+
+
+From 0e6e7eabed5ec2d3a7473aa950fc800206b5c507 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Mon, 21 Dec 2026 21:00:43 +0200
+Subject: [PATCH 6/7] Local: Recent files and Recent locations right below
+ Gallery
+
+---
+ native/crates/ox-app/src/window/environment.rs     | 14 ++++++++++++--
+ native/crates/ox-app/src/window/sidebar/entries.rs |  7 ++++---
+ 2 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/native/crates/ox-app/src/window/environment.rs b/native/crates/ox-app/src/window/environment.rs
+index e7b9ce20..bf819d55 100644
+--- a/native/crates/ox-app/src/window/environment.rs
++++ b/native/crates/ox-app/src/window/environment.rs
+@@ -258,12 +258,22 @@ impl BrowserWindow {
+             let remembers = self.context().recent_policy().remember;
+             let shows_recent_files = preferences.recent_files_in_navigation_pane;
+             let fixed = sidebar::recent_and_bin_entries(self.imp().trash_items.get());
+-            entries.extend(fixed.into_iter().filter(|entry| {
++            let shown = fixed.into_iter().filter(|entry| {
+                 let is_recent_files = matches!(entry.menu, Some(super::place_menus::PlaceMenu::RecentFiles));
+                 let is_recent = is_recent_files
+                     || matches!(entry.menu, Some(super::place_menus::PlaceMenu::RecentLocations));
+                 (remembers || !is_recent) && (shows_recent_files || !is_recent_files)
+-            }));
++            });
++            // Recent files and Recent locations go right below Gallery, the
++            // Recycle Bin last.
++            let (under_gallery, last): (Vec<_>, Vec<_>) =
++                shown.partition(|entry| entry.section == super::sidebar::entries::Section::Home);
++            let at = entries
++                .iter()
++                .take_while(|entry| entry.section == super::sidebar::entries::Section::Home)
++                .count();
++            entries.splice(at..at, under_gallery);
++            entries.extend(last);
+         }
+         // Colour tags, above This PC, while they are on.
+         if preferences.colour_tags {
+diff --git a/native/crates/ox-app/src/window/sidebar/entries.rs b/native/crates/ox-app/src/window/sidebar/entries.rs
+index d8f7f6b7..de8d98b4 100644
+--- a/native/crates/ox-app/src/window/sidebar/entries.rs
++++ b/native/crates/ox-app/src/window/sidebar/entries.rs
+@@ -641,13 +641,14 @@ pub(in crate::window) fn sidebar_entries(
+ /// "Recent files" (GIO's `recent:///`, the desktop's recently used files),
+ /// "Recent locations" (the folders visited lately, SIDE-026) and the
+ /// Recycle Bin, whose glyph takes the accent colour and whose tooltip
+-/// counts the items while `trash_items` are in it.
++/// counts the items while `trash_items` are in it. The two recent places
++/// belong to Home's group, under Gallery; the Recycle Bin ends the pane.
+ pub(in crate::window) fn recent_and_bin_entries(trash_items: u32) -> [SidebarEntry; 3] {
+     let recent = SidebarEntry {
+         tooltip: ox_core::i18n::gettext("Recently used files"),
+         menu: Some(PlaceMenu::RecentFiles),
+         ..fixed_entry(
+-            Section::RecentAndBin,
++            Section::Home,
+             message_id("Recent files"),
+             Art::Glyph(Icon::History),
+             RECENT_URI,
+@@ -657,7 +658,7 @@ pub(in crate::window) fn recent_and_bin_entries(trash_items: u32) -> [SidebarEnt
+         tooltip: ox_core::i18n::gettext("Recently visited folders"),
+         menu: Some(PlaceMenu::RecentLocations),
+         ..fixed_entry(
+-            Section::RecentAndBin,
++            Section::Home,
+             message_id("Recent locations"),
+             Art::Glyph(Icon::Clock),
+             RECENT_LOCATIONS_URI,
+-- 
+2.56.1
+
+
+From 09efa803fe82e7619b88982d0c8d61dd3f26c115 Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Mon, 21 Dec 2026 21:00:43 +0200
+Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
+ blue bar
+
+---
+ native/crates/ox-app/resources/dark.css       |  2 +-
+ .../crates/ox-app/resources/icons/SOURCES.md  |  5 ++++
+ .../scalable/devices/ox-drive-48-color.svg    |  1 +
+ .../devices/ox-drive-system-48-color.svg      |  1 +
+ .../ox-drive-system-unlocked-48-color.svg     |  1 +
+ .../devices/ox-drive-unlocked-48-color.svg    |  1 +
+ .../resources/icons/icons.gresource.xml       |  4 +++
+ native/crates/ox-app/resources/light.css      |  2 +-
+ .../crates/ox-app/resources/skin/landing.css  |  6 ++--
+ native/crates/ox-app/src/icons/icon.rs        | 18 +++++++++++-
+ native/crates/ox-app/src/icons/user_glyphs.rs |  4 +++
+ native/crates/ox-app/src/properties.rs        |  2 +-
+ .../ox-app/src/properties/drive_facts.rs      | 28 +++++++++++++++++++
+ .../crates/ox-app/src/properties/metadata.rs  | 17 ++++++++++-
+ native/crates/ox-app/src/window/landing.rs    | 25 +++++++++++++++++
+ 15 files changed, 109 insertions(+), 8 deletions(-)
+ create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg
+ create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
+ create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
+ create mode 100644 native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg
+
+diff --git a/native/crates/ox-app/resources/dark.css b/native/crates/ox-app/resources/dark.css
+index e8c2b4d2..73f5f9be 100644
+--- a/native/crates/ox-app/resources/dark.css
++++ b/native/crates/ox-app/resources/dark.css
+@@ -103,7 +103,7 @@
+ /* This PC's capacity bar, measured on Windows 11's dark capture (ref-25) */
+ @define-color ox_capacity_track #e6e6e6;           /* (230,230,230) */
+ @define-color ox_capacity_border #bcbcbc;          /* (188,188,188) */
+-@define-color ox_capacity_used #0070cb;            /* (0,112,203) */
++@define-color ox_capacity_used #26a0da;            /* (38,160,218) */
+ @define-color ox_capacity_full #da2626;            /* (218,38,38), not yet measured */
+ 
+ /* Scroll bars and shadows */
+diff --git a/native/crates/ox-app/resources/icons/SOURCES.md b/native/crates/ox-app/resources/icons/SOURCES.md
+index 7f301ed3..9ef37b63 100644
+--- a/native/crates/ox-app/resources/icons/SOURCES.md
++++ b/native/crates/ox-app/resources/icons/SOURCES.md
+@@ -222,3 +222,8 @@ it.
+ | `status/ox-warning-32-color.svg` | Fluent UI System Icons 1.1.343 | `icons/warning_32_color.svg` | d8013191359f101085880ce06483b8e660ad96b37360ef9c5bc25bd37ce368d9 |
+ | `status/ox-weather-moon-20-symbolic.svg` | Fluent UI System Icons 1.1.343 | `icons/weather_moon_20_regular.svg` | b2d3062ea927710445bb892b35988e106978fc57fe37ede9cf37549eb0d58cd7 |
+ | `status/ox-weather-sunny-20-symbolic.svg` | Fluent UI System Icons 1.1.343 | `icons/weather_sunny_20_regular.svg` | 488eef0eb62101ae3350dc2ae0c8ca77f4caacdcd56946dd0b503e63940b9b02 |
++
++**Winarchy's own art, not Fluent:** `ox-drive-48-color.svg`,
++`ox-drive-system-48-color.svg`, `ox-drive-unlocked-48-color.svg` and
++`ox-drive-system-unlocked-48-color.svg` (This PC's drives, after Windows'
++drive pictures) are original drawings under the project's licence.
+diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg
+new file mode 100644
+index 00000000..83ffed9a
+--- /dev/null
++++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-48-color.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/></svg>
+\ No newline at end of file
+diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
+new file mode 100644
+index 00000000..02d06df5
+--- /dev/null
++++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-48-color.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="win" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="18" y2="22"><stop offset="0" stop-color="#35b8f1"/><stop offset="1" stop-color="#0f7fd0"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><path fill="url(#win)" d="M0 4.500h8.400v8.400H0zM9.300 4.500h8.400v8.400H9.300zM0 13.800h8.400v8.400H0zM9.300 13.800h8.400v8.400H9.300z"/></svg>
+\ No newline at end of file
+diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
+new file mode 100644
+index 00000000..609cbfd7
+--- /dev/null
++++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-system-unlocked-48-color.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="win" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="18" y2="22"><stop offset="0" stop-color="#35b8f1"/><stop offset="1" stop-color="#0f7fd0"/></linearGradient><linearGradient id="body" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#aeb4ba"/><stop offset="0.25" stop-color="#e3e6e9"/><stop offset="0.6" stop-color="#cdd2d6"/><stop offset="1" stop-color="#9aa1a8"/></linearGradient><linearGradient id="band" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#1f86cf"/><stop offset="0.3" stop-color="#4db4f0"/><stop offset="1" stop-color="#1b78bd"/></linearGradient><linearGradient id="shackle" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="45" y2="0"><stop offset="0" stop-color="#b9bec3"/><stop offset="0.5" stop-color="#e4e7ea"/><stop offset="1" stop-color="#a3a9af"/></linearGradient><linearGradient id="key" gradientUnits="userSpaceOnUse" x1="37" y1="33" x2="37" y2="43"><stop offset="0" stop-color="#eceef0"/><stop offset="1" stop-color="#a9afb5"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><path fill="url(#win)" d="M0 4.500h8.400v8.400H0zM9.300 4.500h8.400v8.400H9.300zM0 13.800h8.400v8.400H0zM9.300 13.800h8.400v8.400H9.300z"/><path fill="none" stroke="#8b9198" stroke-width="3.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="none" stroke="url(#shackle)" stroke-width="2.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="url(#body)" d="M27.200 15.500h20.600v18.300c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><path fill="url(#band)" d="M28.200 14.600h18.600c.6 0 1 .4 1 1v1.900H27.200v-1.900c0-.6.4-1 1-1zM27.200 31.900h20.600v1.900c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><circle cx="37.500" cy="37.700" r="5" fill="url(#key)" stroke="#858b92" stroke-width=".7"/><path fill="#5d646b" d="M37.500 35.200a1.400 1.400 0 0 1 .7 2.600v2.300h-1.400v-2.300a1.400 1.400 0 0 1 .7-2.600z"/></svg>
+\ No newline at end of file
+diff --git a/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg
+new file mode 100644
+index 00000000..5b27b6ef
+--- /dev/null
++++ b/native/crates/ox-app/resources/icons/hicolor/scalable/devices/ox-drive-unlocked-48-color.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none" viewBox="0 0 48 48"><defs><linearGradient id="top" gradientUnits="userSpaceOnUse" x1="24" y1="18" x2="24" y2="28"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient><linearGradient id="front" gradientUnits="userSpaceOnUse" x1="24" y1="27.5" x2="24" y2="41"><stop offset="0" stop-color="#6e6e6e"/><stop offset="0.12" stop-color="#4c4c4c"/><stop offset="0.6" stop-color="#333333"/><stop offset="1" stop-color="#262626"/></linearGradient><radialGradient id="led" gradientUnits="userSpaceOnUse" cx="9.6" cy="34" r="1.500"><stop offset="0" stop-color="#d4ffc0"/><stop offset=".5" stop-color="#55e02f"/><stop offset="1" stop-color="#23a50f"/></radialGradient><linearGradient id="body" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#aeb4ba"/><stop offset="0.25" stop-color="#e3e6e9"/><stop offset="0.6" stop-color="#cdd2d6"/><stop offset="1" stop-color="#9aa1a8"/></linearGradient><linearGradient id="band" gradientUnits="userSpaceOnUse" x1="27" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#1f86cf"/><stop offset="0.3" stop-color="#4db4f0"/><stop offset="1" stop-color="#1b78bd"/></linearGradient><linearGradient id="shackle" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="45" y2="0"><stop offset="0" stop-color="#b9bec3"/><stop offset="0.5" stop-color="#e4e7ea"/><stop offset="1" stop-color="#a3a9af"/></linearGradient><linearGradient id="key" gradientUnits="userSpaceOnUse" x1="37" y1="33" x2="37" y2="43"><stop offset="0" stop-color="#eceef0"/><stop offset="1" stop-color="#a9afb5"/></linearGradient></defs><path fill="url(#top)" d="M9.600 18.500h28.800c.6 0 1.100.3 1.400.8L46.600 28H1.400l6.800-8.700c.3-.5.8-.8 1.400-.8z"/><path fill="url(#front)" stroke="#5e5e5e" stroke-width=".5" d="M1.400 27.600h45.200v12.200c0 .7-.5 1.200-1.200 1.200H2.600c-.7 0-1.200-.5-1.200-1.200z"/><path fill="#8f8f8f" d="M1.400 27.400h45.200v.8H1.400z"/><circle cx="9.600" cy="34" r="2.300" fill="#55e02f" fill-opacity=".2"/><circle cx="9.600" cy="34" r="1.400" fill="url(#led)"/><path fill="none" stroke="#8b9198" stroke-width="3.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="none" stroke="url(#shackle)" stroke-width="2.600" stroke-linecap="round" d="M31.600 11.600V10a5.900 5.900 0 0 1 11.800 0v6"/><path fill="url(#body)" d="M27.200 15.500h20.600v18.300c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><path fill="url(#band)" d="M28.200 14.600h18.600c.6 0 1 .4 1 1v1.900H27.200v-1.900c0-.6.4-1 1-1zM27.200 31.900h20.600v1.900c0 .8-.6 1.400-1.400 1.400H28.600c-.8 0-1.400-.6-1.400-1.400z"/><circle cx="37.500" cy="37.700" r="5" fill="url(#key)" stroke="#858b92" stroke-width=".7"/><path fill="#5d646b" d="M37.500 35.200a1.400 1.400 0 0 1 .7 2.600v2.300h-1.400v-2.300a1.400 1.400 0 0 1 .7-2.600z"/></svg>
+\ No newline at end of file
+diff --git a/native/crates/ox-app/resources/icons/icons.gresource.xml b/native/crates/ox-app/resources/icons/icons.gresource.xml
+index 42f37dd3..c6bc82c7 100644
+--- a/native/crates/ox-app/resources/icons/icons.gresource.xml
++++ b/native/crates/ox-app/resources/icons/icons.gresource.xml
+@@ -100,6 +100,10 @@
+     <file>scalable/actions/ox-window-new-20-symbolic.svg</file>
+     <file>scalable/actions/ox-wrench-20-symbolic.svg</file>
+     <file>scalable/devices/ox-cloud-20-symbolic.svg</file>
++    <file>scalable/devices/ox-drive-48-color.svg</file>
++    <file>scalable/devices/ox-drive-system-48-color.svg</file>
++    <file>scalable/devices/ox-drive-unlocked-48-color.svg</file>
++    <file>scalable/devices/ox-drive-system-unlocked-48-color.svg</file>
+     <file>scalable/devices/ox-hard-drive-20-symbolic.svg</file>
+     <file>scalable/devices/ox-laptop-20-symbolic.svg</file>
+     <file>scalable/devices/ox-phone-20-symbolic.svg</file>
+diff --git a/native/crates/ox-app/resources/light.css b/native/crates/ox-app/resources/light.css
+index 1de47795..89eaf17f 100644
+--- a/native/crates/ox-app/resources/light.css
++++ b/native/crates/ox-app/resources/light.css
+@@ -98,7 +98,7 @@
+ /* This PC's capacity bar, as in dark: Windows draws the bar alike in both themes (no light capture yet) */
+ @define-color ox_capacity_track #e6e6e6;           /* (230,230,230) */
+ @define-color ox_capacity_border #bcbcbc;          /* (188,188,188) */
+-@define-color ox_capacity_used #0070cb;            /* (0,112,203) */
++@define-color ox_capacity_used #26a0da;            /* (38,160,218) */
+ @define-color ox_capacity_full #da2626;            /* (218,38,38), not yet measured */
+ 
+ /* Scroll bars and shadows */
+diff --git a/native/crates/ox-app/resources/skin/landing.css b/native/crates/ox-app/resources/skin/landing.css
+index fa64d147..199e6bcd 100644
+--- a/native/crates/ox-app/resources/skin/landing.css
++++ b/native/crates/ox-app/resources/skin/landing.css
+@@ -87,16 +87,16 @@ window.ox .landing button.pc-title:hover { background-color: @ox_hover; }
+    dark.css): 13px tall with a 1px border, a light track, the used part
+    Windows' blue, red once the drive is 90% full, square corners; 14px
+    under the name's ink, 5px above the free space's. */
+-.landing .capacity { min-height: 13px; margin: 1px 0 1px 0; }
++.landing .capacity { min-height: 16px; margin: 1px 0 1px 0; }
+ .landing .capacity > trough {
+-  min-height: 11px;
++  min-height: 14px;
+   background-color: @ox_capacity_track;
+   border: 1px solid @ox_capacity_border;
+   box-shadow: none;
+   border-radius: 0;
+ }
+ .landing .capacity > trough > progress {
+-  min-height: 11px;
++  min-height: 14px;
+   background-color: @ox_capacity_used;
+   border: none;
+   border-radius: 0;
+diff --git a/native/crates/ox-app/src/icons/icon.rs b/native/crates/ox-app/src/icons/icon.rs
+index b1c4419b..3904ccf9 100644
+--- a/native/crates/ox-app/src/icons/icon.rs
++++ b/native/crates/ox-app/src/icons/icon.rs
+@@ -253,6 +253,14 @@ pub(crate) enum Icon {
+     FolderZip,
+     /// `grid_20_regular`: View and the icon views.
+     Grid,
++    /// A drive on This PC: original art, not Fluent.
++    DriveColor48,
++    /// The drive the system runs from.
++    DriveSystemColor48,
++    /// An encrypted drive, unlocked.
++    DriveUnlockedColor48,
++    /// The system drive, encrypted and unlocked.
++    DriveSystemUnlockedColor48,
+     /// `hard_drive_20_regular`: Local Disk, drives and mapped network drives.
+     HardDrive,
+     /// `headphones_20_color`: audio files at small sizes.
+@@ -516,6 +524,10 @@ impl Icon {
+             Icon::FolderAdd => "ox-folder-add-20-symbolic",
+             Icon::FolderZip | Icon::ExtractAll => "ox-folder-zip-20-symbolic",
+             Icon::Grid | Icon::ViewSmall => "ox-grid-20-symbolic",
++            Icon::DriveColor48 => "ox-drive-48-color",
++            Icon::DriveSystemColor48 => "ox-drive-system-48-color",
++            Icon::DriveUnlockedColor48 => "ox-drive-unlocked-48-color",
++            Icon::DriveSystemUnlockedColor48 => "ox-drive-system-unlocked-48-color",
+             Icon::HardDrive => "ox-hard-drive-20-symbolic",
+             Icon::HeadphonesColor20 => "ox-headphones-20-color",
+             Icon::HeadphonesColor32 => "ox-headphones-32-color",
+@@ -652,7 +664,7 @@ pub(crate) const COMMAND_ROLES: [Icon; 14] = [
+ /// Every icon, in the order of [`Icon`]: for the tests that check each one
+ /// ships, is recorded and resolves, and to find the icon a drawn name
+ /// stands for ([`super::user_glyphs`]).
+-pub(crate) const ALL_ICONS: [Icon; 144] = [
++pub(crate) const ALL_ICONS: [Icon; 148] = [
+     Icon::Add,
+     Icon::AddNetworkLocation24,
+     Icon::Apps,
+@@ -721,6 +733,10 @@ pub(crate) const ALL_ICONS: [Icon; 144] = [
+     Icon::Filter,
+     Icon::FolderZip,
+     Icon::Grid,
++    Icon::DriveColor48,
++    Icon::DriveSystemColor48,
++    Icon::DriveUnlockedColor48,
++    Icon::DriveSystemUnlockedColor48,
+     Icon::HardDrive,
+     Icon::HeadphonesColor20,
+     Icon::HeadphonesColor32,
+diff --git a/native/crates/ox-app/src/icons/user_glyphs.rs b/native/crates/ox-app/src/icons/user_glyphs.rs
+index 63c20468..0370b76d 100644
+--- a/native/crates/ox-app/src/icons/user_glyphs.rs
++++ b/native/crates/ox-app/src/icons/user_glyphs.rs
+@@ -238,6 +238,10 @@ pub(crate) const fn windows_source(icon: Icon) -> WindowsSource {
+         | Icon::VideoColor20
+         | Icon::VideoColor32
+         | Icon::VideoColor48
++        | Icon::DriveColor48
++        | Icon::DriveSystemColor48
++        | Icon::DriveUnlockedColor48
++        | Icon::DriveSystemUnlockedColor48
+         | Icon::WarningColor32 => WindowsSource::Picture,
+     }
+ }
+diff --git a/native/crates/ox-app/src/properties.rs b/native/crates/ox-app/src/properties.rs
+index f2fa294b..a31cf05f 100644
+--- a/native/crates/ox-app/src/properties.rs
++++ b/native/crates/ox-app/src/properties.rs
+@@ -93,10 +93,10 @@ pub(crate) use folder_sizes::{size_key, FolderSizeState, FolderSizes};
+ pub(crate) use item_window::{open_item_properties, PropertiesContext};
+ #[cfg(test)]
+ pub(crate) use location_panel::LocationPanel;
+-pub(crate) use metadata::drive_kind_and_filesystem;
+ #[cfg(test)]
+ pub(crate) use metadata::is_mount_point;
+ pub(crate) use metadata::mount_at;
++pub(crate) use metadata::{drive_is_encrypted, drive_kind_and_filesystem};
+ pub(crate) use restore::RestoreRequest;
+ pub(crate) use selection_view::open_selection_properties;
+ pub(crate) use sharing_panel::system_usershares;
+diff --git a/native/crates/ox-app/src/properties/drive_facts.rs b/native/crates/ox-app/src/properties/drive_facts.rs
+index df2003eb..2f9ba385 100644
+--- a/native/crates/ox-app/src/properties/drive_facts.rs
++++ b/native/crates/ox-app/src/properties/drive_facts.rs
+@@ -89,6 +89,34 @@ pub(crate) fn read_block_facts(source: &str) -> BlockFacts {
+     facts
+ }
+ 
++/// Whether the device `source` mounts, such as `/dev/mapper/root`, is an
++/// unlocked encrypted one: a device-mapper `crypt` target, or a mapping
++/// (LVM) on top of one.
++pub(crate) fn is_encrypted(source: &str) -> bool {
++    if !source.starts_with("/dev/") {
++        return false;
++    }
++    std::fs::canonicalize(source)
++        .ok()
++        .and_then(|device| device.file_name().map(|name| Path::new(SYS_BLOCK).join(name)))
++        .is_some_and(|sys| is_on_crypt(&sys, 4))
++}
++
++/// Whether the device at `sys`, or one it is built on up to `depth`
++/// mappings down, is a `crypt` target.
++fn is_on_crypt(sys: &Path, depth: u8) -> bool {
++    let is_crypt =
++        std::fs::read_to_string(sys.join("dm/uuid")).is_ok_and(|uuid| uuid.trim().starts_with("CRYPT-"));
++    if is_crypt || depth == 0 {
++        return is_crypt;
++    }
++    std::fs::read_dir(sys.join("slaves"))
++        .into_iter()
++        .flatten()
++        .flatten()
++        .any(|below| is_on_crypt(&below.path(), depth - 1))
++}
++
+ /// The sysfs folder of the disk the block device at `sys` is on: its
+ /// parent for a partition, else itself.
+ fn disk_of(sys: &Path) -> Option<PathBuf> {
+diff --git a/native/crates/ox-app/src/properties/metadata.rs b/native/crates/ox-app/src/properties/metadata.rs
+index 16729b69..ad0c0f24 100644
+--- a/native/crates/ox-app/src/properties/metadata.rs
++++ b/native/crates/ox-app/src/properties/metadata.rs
+@@ -16,7 +16,7 @@ use ox_core::network::{read_mount_table, MountEntry};
+ use ox_core::ops::is_recycle_bin_item;
+ use ox_core::permissions::Account;
+ 
+-use super::drive_facts::{drive_type, filesystem_name, read_block_facts, DriveType};
++use super::drive_facts::{drive_type, filesystem_name, is_encrypted, read_block_facts, DriveType};
+ 
+ /// The attributes Properties asks for beyond a listing's
+ /// (`PROPERTY_ATTRS` in `file_services.py`).
+@@ -299,6 +299,21 @@ pub(crate) fn drive_kind_and_filesystem(uri: &str) -> Option<(String, String)> {
+     ))
+ }
+ 
++/// Whether the drive mounted at `uri` is an unlocked encrypted one, from
++/// the kernel's mount table and sysfs alone.
++pub(crate) fn drive_is_encrypted(uri: &str) -> bool {
++    let Some(path) = gio::File::for_uri(uri).path() else {
++        return false;
++    };
++    read_mount_table().is_ok_and(|mounts| {
++        mounts
++            .into_iter()
++            .rev()
++            .find(|mount| Some(mount.path.as_str()) == path.to_str())
++            .is_some_and(|mount| is_encrypted(&mount.source))
++    })
++}
++
+ /// What is mounted at the folder `file`, if it is a mount point of the
+ /// kernel's mount table. Reading the table never mounts anything.
+ pub(crate) fn mount_at(file: &gio::File) -> Option<MountFacts> {
+diff --git a/native/crates/ox-app/src/window/landing.rs b/native/crates/ox-app/src/window/landing.rs
+index c7bf1f0f..fdb040e3 100644
+--- a/native/crates/ox-app/src/window/landing.rs
++++ b/native/crates/ox-app/src/window/landing.rs
+@@ -249,6 +249,12 @@ fn drive_tile(row: &VolumeRow, shape: Shape, order: usize) -> Tile {
+     // chose some (LOOK-030): a fixed, removable or optical drive.
+     let pixels = shape.icon_pixels();
+     let icon = match icons::user_icons::role_of(row.art()) {
++        // Without such files a drive has the app's own colour picture.
++        Some(role)
++            if row.kind == VolumeKind::Drive && icons::user_icons::texture_of(role, pixels, 1).is_none() =>
++        {
++            icons::image(drive_picture(row, pixels), pixels)
++        }
+         Some(role) => icons::user_icons::role_image(role, glyph, pixels),
+         None => icons::image(glyph, pixels),
+     };
+@@ -319,6 +325,25 @@ fn drive_tile(row: &VolumeRow, shape: Shape, order: usize) -> Tile {
+     }
+ }
+ 
++/// The colour picture of the drive `row`, as Windows draws one: the
++/// Windows logo on the drive the system runs from, and an open padlock on
++/// an encrypted drive that is unlocked. The marks are left out where they
++/// would be too small to read.
++fn drive_picture(row: &VolumeRow, pixels: i32) -> Icon {
++    let VolumeState::Mounted { uri, .. } = &row.state else {
++        return Icon::DriveColor48;
++    };
++    if pixels < 32 {
++        return Icon::DriveColor48;
++    }
++    match (uri == "file:///", crate::properties::drive_is_encrypted(uri)) {
++        (true, true) => Icon::DriveSystemUnlockedColor48,
++        (true, false) => Icon::DriveSystemColor48,
++        (false, true) => Icon::DriveUnlockedColor48,
++        (false, false) => Icon::DriveColor48,
++    }
++}
++
+ /// Whether a tile in `shape` shows a note such as "Click to connect"
+ /// under its name: Small icons, List and Details show the name alone.
+ fn shows_notes(shape: Shape) -> bool {
 -- 
 2.56.1
 

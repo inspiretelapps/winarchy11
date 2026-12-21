@@ -7,6 +7,8 @@
 #     caption buttons on a desktop (Hyprland) that hides every app's own
 #   - This PC and the Recycle Bin open from the command line
 #   - Set as desktop background in a picture's right-click menu
+#   - Recent files and Recent locations right below Gallery
+#   - This PC's drives with Windows' colour pictures and blue bar
 #
 #   tools/build-openxplorer.sh [checkout-dir]   (default ~/Apps/openxplorer)
 #
@@ -35,6 +37,9 @@ cd "$BUILD"
 rm -f openxplorer-*.tar.gz
 python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD"
 cp "$SRC/native/packaging/arch/PKGBUILD" .
+# An epoch makes this build newer than any AUR one, so a system update
+# (yay -Sua) cannot replace it with upstream's and lose the patch.
+sed -i 's/^pkgrel=.*/&\nepoch=1/' PKGBUILD
 _app_id=io.winspace.Development makepkg -f --nocheck
 pkg=$(ls -t openxplorer-*.pkg.tar.* | grep -v '\.sig$' | head -1)
 sudo pacman -U "$BUILD/$pkg"
