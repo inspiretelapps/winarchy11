@@ -16,7 +16,6 @@ Item {
   property color color: Win.text
   property color chargingColor: Win.success
   property color lowColor: Win.danger
-  property color cutoutColor: Win.dark ? "#1E1E1E" : "#F3F3F3"
   property bool animated: true
 
   implicitWidth: Win.px(24)
@@ -96,8 +95,8 @@ Item {
       color: "transparent"
     }
 
-    // Centered charging bolt with crisp cutout stroke so it never shifts
-    // the battery's vertical alignment and stays legible over any fill level.
+    // Centered charging bolt, plain with no outline, so it never shifts the
+    // battery's vertical alignment.
     Shape {
       visible: root.charging || root.holding
       anchors.centerIn: parent
@@ -107,9 +106,7 @@ Item {
 
       ShapePath {
         fillColor: root.color
-        strokeColor: root.cutoutColor
-        strokeWidth: Math.max(0.8, root.height * 0.09)
-        joinStyle: ShapePath.RoundJoin
+        strokeColor: "transparent"
         PathSvg {
           path: {
             var w = root.height * 0.72
