@@ -1,7 +1,8 @@
 -- Winarchy 11: the Windows mode of Omarchy's Hyprland config.
 --
--- Loaded from ~/.config/hypr/hyprland.lua by two guarded lines the installer
--- adds (and the uninstaller removes):
+-- Loaded from ~/.config/hypr/hyprland.lua by the guarded lines the installer
+-- adds (and the uninstaller removes), through ~/.config/hypr/winarchy.lua,
+-- which only points here:
 --
 --   local winarchy_ok, winarchy = pcall(require, "hypr.winarchy") -- winarchy
 --   if winarchy_ok then winarchy.install() end                    -- winarchy
@@ -242,24 +243,25 @@ local function snap(direction)
 end
 
 -- ---------------------------------------------------------------- binds
-local function shell(id, payload)
-  return "omarchy-shell shell toggle " .. id .. " '" .. (payload or "{}") .. "'"
+-- Winarchy is one plugin; the payload says which of its panels.
+local function panel(name, more)
+  return "omarchy-shell shell toggle io.github.inspiretelapps.winarchy '{\"panel\":\"" .. name .. "\"" .. (more or "") .. "}'"
 end
 
 -- Windows' shortcuts, over whatever Omarchy (or the user) bound to the same
 -- keys. `winarchy keys` lists them, and what each one replaced.
 local BINDS = {
-  { "SUPER + Super_L", "Start", shell("winarchy.start", '{"mode":"start"}'), { release = true } },
-  { "SUPER + S", "Search", shell("winarchy.start", '{"mode":"search"}') },
-  { "SUPER + Q", "Search", shell("winarchy.start", '{"mode":"search"}') },
-  { "SUPER + R", "Run", shell("winarchy.start", '{"mode":"run"}') },
+  { "SUPER + Super_L", "Start", panel("start", ',"mode":"start"'), { release = true } },
+  { "SUPER + S", "Search", panel("start", ',"mode":"search"') },
+  { "SUPER + Q", "Search", panel("start", ',"mode":"search"') },
+  { "SUPER + R", "Run", panel("start", ',"mode":"run"') },
   { "SUPER + E", "File Explorer", "winarchy files" },
-  { "SUPER + I", "Settings", shell("winarchy.settings", "{}") },
-  { "SUPER + A", "Quick Settings", shell("winarchy.quicksettings", "{}") },
-  { "SUPER + N", "Notifications and calendar", shell("winarchy.notifcenter", "{}") },
+  { "SUPER + I", "Settings", panel("settings") },
+  { "SUPER + A", "Quick Settings", panel("quicksettings") },
+  { "SUPER + N", "Notifications and calendar", panel("notifcenter") },
   { "SUPER + D", "Show desktop", "winarchy show-desktop" },
   { "SUPER + L", "Lock", "omarchy-system-lock" },
-  { "SUPER + TAB", "Task View", shell("winarchy.taskview", "{}") },
+  { "SUPER + TAB", "Task View", panel("taskview") },
   { "ALT + F4", "Close window", hl.dsp.window.close() },
   { "CTRL + SHIFT + Escape", "Task Manager", "winarchy taskmgr" },
   { "SUPER + SHIFT + S", "Screenshot selection", "omarchy-capture-screenshot region" },

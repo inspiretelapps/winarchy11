@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons as Commons
 import "../plugins/io.github.sirjul1337.lock-explorer/designs"
-import "../plugins/winarchy-common" as W
+import "../plugins/io.github.inspiretelapps.winarchy/plugins/winarchy-common" as W
 
 // Windows 11's lock screen, as a design for Lock Screen Explorer. First the
 // wallpaper with the time and date; a key, a click or the first letter of the

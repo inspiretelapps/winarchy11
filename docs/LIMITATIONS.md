@@ -12,11 +12,13 @@ These are honest notes from building and testing on Omarchy 4.6.0 (Hyprland 0.57
 - **Minimise has no "fly to the taskbar" animation.** Hyprland has no such animation hook.
 
 ## Shell
-- **Editing a plugin needs a shell restart** (`omarchy restart shell`) when the change touches the shared `winarchy-common` module. The shell caches QML modules, so a plugin reload alone keeps the old one.
+- **Editing Winarchy needs a shell restart** (`omarchy restart shell`) when the change touches the shared `winarchy-common` module. The shell caches QML modules, so a plugin reload alone keeps the old one.
 - **Other bar widgets are hidden in Windows mode.** The bar holds the taskbar, the keyboard-layout indicator and the Winarchy tray. App tray icons (StatusNotifier) still appear in the hidden-icons flyout, and Omarchy mode restores your full bar.
 - **Taskbar previews show a single live thumbnail per window.** Minimised windows show their app icon, because Hyprland doesn't render windows on the hidden special workspace.
 - **Notification actions** aren't offered from the centre. Omarchy's daemon only exposes acting on the newest notification. Clicking a card opens its app.
 - **The Settings window appears in the taskbar under Quickshell's app id**, so it uses a generic icon.
+
+- **Enabling, disabling or moving Winarchy from Omarchy's plugin menu** treats it as the one plugin it is. In Windows mode, use `winarchy mode omarchy` before disabling or removing it. If you forget, that command still brings your own desktop back.
 
 ## Desktop
 - Desktop files live in `~/Desktop`. When the XDG desktop folder is the home folder (as on stock Omarchy), Winarchy uses `~/Desktop` anyway, so that the home folder isn't spread across the desktop.

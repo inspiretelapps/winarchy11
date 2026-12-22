@@ -1,19 +1,26 @@
 #!/bin/bash
-# Update Winarchy 11 from its git checkout and reinstall it. The mode you
-# are in stays; a Hyprland reload and a shell plugin rescan pick it up.
+# Update Winarchy 11, from the marketplace install or from the checkout it was
+# installed from, and set it up again. The mode you are in stays.
 set -euo pipefail
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+ID=io.github.inspiretelapps.winarchy
+PLUGIN=$CONFIG/omarchy/plugins/$ID
+
+if [[ -d $PLUGIN/.git ]]; then
+  omarchy-plugin-update "$ID" "$@"
+  bash "$PLUGIN/install.sh" --yes
+  exit
+fi
+
+# Installed from a checkout: fetch what is new and leave the installing to you.
 repo=$(cat "$CONFIG/winarchy/.repo" 2>/dev/null || true)
 [[ -n $repo && -d $repo/.git ]] || { echo "winarchy-update: no Winarchy git checkout recorded (reinstall from one)" >&2; exit 1; }
-cd "$repo"
-before=$(git rev-parse HEAD)
-git pull --ff-only
-after=$(git rev-parse HEAD)
+before=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" pull --ff-only
+after=$(git -C "$repo" rev-parse HEAD)
 if [[ $before == "$after" ]]; then
   echo "Winarchy 11 is up to date."
   exit 0
 fi
-git log --oneline "$before..$after"
-./install.sh
-omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
-echo "Updated. If something looks off: git -C '$repo' checkout $before && '$repo/install.sh' rolls back."
+git -C "$repo" log --oneline "$before..$after"
+echo "Now run install.sh in $repo. To go back, check out $before there and run it again."

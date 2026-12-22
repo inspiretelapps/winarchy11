@@ -2,12 +2,16 @@
 # Winarchy 11: switch Omarchy between its own desktop and a Windows 11 one,
 # and the small window actions the Winarchy taskbar and shortcuts use.
 #
+#   winarchy switch                  the other desktop; the first time, it sets Winarchy up
+#   winarchy setup [--dry-run] [--extras] [--yes]
+#   winarchy uninstall [--purge]     take Winarchy out again, plugin included
 #   winarchy mode windows|omarchy|status
 #   winarchy theme light|dark|auto|toggle|status
 #   winarchy show-desktop            Win + D: minimize everything, again to bring it back
 #   winarchy minimize [address]      minimize a window (the active one by default)
 #   winarchy taskmgr                 Ctrl + Shift + Esc: open Task Manager, or bring its window back
 #   winarchy desktop-indicator on|off  the numbered desktops at the bottom left of the taskbar
+#   winarchy align [left|center]     where the taskbar's apps sit
 #   winarchy desktop new|close       add a desktop, or close the current one
 #   winarchy open <panel> [json]     start, search, run, quicksettings, notifications, taskview, settings
 #   winarchy files [place]           File Explorer at a folder, or home, pc, trash
@@ -23,6 +27,17 @@ set -uo pipefail
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 WSTATE=$STATE/winarchy
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/winarchy
+PLUGIN_ID=io.github.inspiretelapps.winarchy
+PLUGIN=$CONFIG/omarchy/plugins/$PLUGIN_ID
+
+# ~/.local/bin/winarchy is a copy of this file. It hands over to the one in the
+# plugin, so updating the plugin updates the command, and it still works by
+# itself (to switch back, to uninstall) if the plugin is removed first.
+if [[ -f $PLUGIN/bin/winarchy && ! ${BASH_SOURCE[0]} -ef $PLUGIN/bin/winarchy ]]; then
+  exec bash "$PLUGIN/bin/winarchy" "$@"
+fi
+
 MODE_FILE=$WSTATE/mode
 PROFILE=$WSTATE/omarchy-profile
 SHELL_JSON=$CONFIG/omarchy/shell.json
@@ -274,7 +289,7 @@ taskmgr_off() {
 # Explorer. Set once when Windows mode comes on (the design it replaces is kept
 # in the profile), so another one picked there later stays.
 LOCK_PLUGIN=$CONFIG/omarchy/plugins/io.github.sirjul1337.lock-explorer
-LOCK_SOURCE=$CONFIG/omarchy/plugins/winarchy-common/lock/Windows-11.qml
+LOCK_SOURCE=$PLUGIN/plugins/winarchy-common/lock/Windows-11.qml
 LOCK_FILE=$CONFIG/omarchy/lock-designs/Windows-11.qml
 LOCK_DESIGN=my-windows-11
 
@@ -385,7 +400,90 @@ explorer_off() {
 }
 
 # ------------------------------------------------------------------- mode
-WINARCHY_PLUGINS=(winarchy.start winarchy.quicksettings winarchy.notifcenter winarchy.taskview winarchy.settings winarchy.desktop)
+# Winarchy's pieces on the bar are entries of the one plugin, told apart by
+# "part" (see Widget.qml). jq functions for finding them.
+JQ_PARTS='
+  def part($p): (type == "object") and .id == "'$PLUGIN_ID'" and .part == $p;
+  def has_part($p): any(.layout[]?[]?; part($p));
+'
+
+# Winarchy was nine plugins once. Their entries become parts of the one plugin,
+# wherever they stand and whatever else they carry; the panels need none.
+JQ_MIGRATE='
+  def moved: if type == "object" and ((.id // "") | test("^winarchy\\.(taskbar|overflow|tray)$"))
+    then .part = (.id | sub("^winarchy\\."; "")) | .id = "'$PLUGIN_ID'" else . end;
+  def bar_moved: if (.layout | type) == "object" then .layout |= map_values(if type == "array" then map(moved) else . end) else . end;
+'
+
+# Rewrites a JSON file through jq, in place, and only when something changes.
+rewrite() {
+  local file=$1 tmp; shift
+  [[ -f $file ]] || return 0
+  tmp=$(mktemp)
+  if ! jq "$@" "$file" >"$tmp" || [[ ! -s $tmp ]]; then rm -f "$tmp"; return 1; fi
+  if ! cmp -s <(jq -S . "$file") <(jq -S . "$tmp"); then
+    if [[ $DRY == 1 ]]; then say "would rewrite $file"; else cat "$tmp" >"$file"; fi
+  fi
+  rm -f "$tmp"
+}
+
+cmd_migrate() {
+  rewrite "$SHELL_JSON" "$JQ_MIGRATE"'
+    if .bar then .bar |= bar_moved else . end
+    | if .plugins then .plugins |= map(select((.id // "") | test("^winarchy\\.") | not)) else . end
+    | if .disabledPlugins then .disabledPlugins |= map(select(test("^winarchy\\.") | not)) else . end' \
+    || die "could not update $SHELL_JSON"
+  rewrite "$SAVED_TASKBAR" "$JQ_MIGRATE bar_moved" || die "could not update $SAVED_TASKBAR"
+}
+
+# The themes in Omarchy's folder follow the plugin's.
+sync_themes() {
+  [[ -d $PLUGIN/themes ]] || return 0
+  local dir theme
+  for dir in "$PLUGIN"/themes/*/; do
+    theme=$CONFIG/omarchy/themes/$(basename "$dir")
+    diff -rq "$dir" "$theme" >/dev/null 2>&1 && continue
+    run mkdir -p "$CONFIG/omarchy/themes"
+    run rm -rf "$theme"
+    run cp -a "${dir%/}" "$theme"
+  done
+}
+
+# An install from before the single plugin has the hook but not this pointer.
+is_set_up() { grep -qF "$PLUGIN_ID" "$CONFIG/hypr/winarchy.lua" 2>/dev/null && grep -q -- '-- winarchy$' "$CONFIG/hypr/hyprland.lua" 2>/dev/null; }
+
+cmd_setup() {
+  [[ -f $PLUGIN/install.sh ]] || die "the plugin is not installed: omarchy plugin add https://github.com/inspiretelapps/winarchy11"
+  bash "$PLUGIN/install.sh" "$@"
+}
+
+# The button on the Omarchy bar.
+cmd_switch() {
+  if [[ $(current_mode) == windows ]]; then mode_omarchy; return; fi
+  if ! is_set_up; then cmd_setup || return $?; fi
+  mode_windows
+}
+
+cmd_uninstall() {
+  local script=$PLUGIN/uninstall.sh
+  [[ -f $script ]] || script=$DATA/uninstall.sh
+  [[ -f $script ]] || die "uninstall.sh is missing"
+  exec bash "$script" "$@"
+}
+
+# The taskbar widget's section: left, or the middle.
+cmd_align() {
+  local at section index
+  at=$(jq -r "$JQ_PARTS"'[.bar.layout | to_entries[] | .key as $s | .value | to_entries[] | select(.value | part("taskbar")) | "\($s) \(.key)"][0] // empty' "$SHELL_JSON" 2>/dev/null)
+  read -r section index <<<"$at"
+  case ${1:-} in
+    "") say "${section:-center}" ;;
+    left|center)
+      [[ -n $section ]] || die "the taskbar is not on the bar"
+      run omarchy-bar move "$PLUGIN_ID" --from-section "$section" --from-index "$index" --section "$1" --index 0 ;;
+    *) die "align takes left or center" ;;
+  esac
+}
 
 backup_omarchy_profile() {
   # Taken only on the way out of Omarchy mode, so it always holds the user's
@@ -437,7 +535,7 @@ cmd_desktop_indicator() {
 # moved or taken off stay that way.
 SAVED_TASKBAR=$WSTATE/taskbar.json
 save_taskbar() {
-  jq -e '[.bar.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SHELL_JSON" >/dev/null 2>&1 || return 0
+  jq -e "$JQ_PARTS"'(.bar // {}) | has_part("taskbar")' "$SHELL_JSON" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would remember the taskbar in $SAVED_TASKBAR"; return 0; }
   local tmp; tmp=$(mktemp)
   jq '.bar' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SAVED_TASKBAR"
@@ -446,7 +544,7 @@ save_taskbar() {
 
 # The desktop numbers follow their own switch, which may have changed since.
 restore_taskbar() {
-  jq -e '[.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
+  jq -e "$JQ_PARTS"'has_part("taskbar")' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would bring back the taskbar from $SAVED_TASKBAR"; return 0; }
   local tmp; tmp=$(mktemp)
   jq --slurpfile saved "$SAVED_TASKBAR" --argjson left "$(left_section_json)" '
@@ -461,18 +559,15 @@ restore_taskbar() {
 
 shell_json_windows() {
   local tmp; tmp=$(mktemp)
-  local plugins; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
-  jq --argjson ours "$plugins" --argjson left "$(left_section_json)" '
+  jq --arg id "$PLUGIN_ID" --argjson left "$(left_section_json)" '
     .bar = ((.bar // {}) + {
       position: "bottom",
       background: "opaque",
-      layout: ((.bar.layout // {}) + { left: $left, centerBegin: [], center: [{ id: "winarchy.taskbar" }], centerEnd: [],
-                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.overflow" }, { id: "winarchy.tray" }] })
+      layout: ((.bar.layout // {}) + { left: $left, centerBegin: [], center: [{ id: $id, part: "taskbar" }], centerEnd: [],
+                right: [{ id: "omarchy.keyboard-layout" }, { id: $id, part: "overflow" }, { id: $id, part: "tray" }] })
     })
-    | .disabledPlugins = ((.disabledPlugins // []) | map(select(test("^winarchy") | not)))
+    | .disabledPlugins = ((.disabledPlugins // []) | map(select(. != $id)))
     | .dock = ((.dock // {}) + { visibility: "off" })
-    | .plugins = ((.plugins // []) as $p
-        | $p + ($ours | map(select(. as $id | ($p | map(.id) | index($id)) == null)) | map({ id: . })))
   ' "$SHELL_JSON" >"$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
   if [[ $DRY == 1 ]]; then say "would write $SHELL_JSON:"; jq -c '.bar.layout, .dock' "$tmp"; rm -f "$tmp"; return; fi
   cat "$tmp" >"$SHELL_JSON"; rm -f "$tmp"
@@ -480,11 +575,11 @@ shell_json_windows() {
 
 # Taskbars laid out before the chevron was a widget of its own.
 add_overflow() {
-  [[ -d $CONFIG/omarchy/plugins/winarchy.overflow && -f $SHELL_JSON ]] || return 0
-  jq -e '[.bar.layout[]?[]?.id] | index("winarchy.overflow") == null and index("winarchy.tray") != null' "$SHELL_JSON" >/dev/null || return 0
+  [[ -f $SHELL_JSON ]] || return 0
+  jq -e "$JQ_PARTS"'(.bar // {}) | (has_part("overflow") | not) and has_part("tray")' "$SHELL_JSON" >/dev/null || return 0
   [[ $DRY == 1 ]] && { say "would put the hidden-icons chevron on the taskbar as its own widget"; return 0; }
   local tmp; tmp=$(mktemp)
-  jq '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))' \
+  jq --arg id "$PLUGIN_ID" "$JQ_PARTS"'.bar.layout |= map_values(reduce .[] as $w ([]; if ($w | part("tray")) then . + [{ id: $id, part: "overflow" }, $w] else . + [$w] end))' \
     "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
   rm -f "$tmp"
 }
@@ -492,6 +587,7 @@ add_overflow() {
 mode_windows() {
   if [[ $(current_mode) == windows ]]; then
     # Already on: re-apply what Winarchy adds on top (after an update).
+    sync_themes
     add_overflow
     explorer_on
     taskmgr_on
@@ -503,6 +599,9 @@ mode_windows() {
   fi
   command -v jq >/dev/null || die "jq is needed"
   [[ -f $SHELL_JSON ]] || die "no $SHELL_JSON: is this Omarchy?"
+  [[ -f $PLUGIN/manifest.json ]] || die "the plugin is not installed: omarchy plugin add https://github.com/inspiretelapps/winarchy11"
+  is_set_up || die "not set up yet: winarchy setup"
+  sync_themes
   say "Backing up the Omarchy setup to $PROFILE"
   backup_omarchy_profile
 
@@ -625,18 +724,19 @@ desktop() {
 }
 
 open_panel() {
-  local id payload
+  local panel payload='{}'
   case ${1:-} in
-    start) id=winarchy.start; payload='{"mode":"start"}' ;;
-    search) id=winarchy.start; payload='{"mode":"search"}' ;;
-    run) id=winarchy.start; payload='{"mode":"run"}' ;;
-    quicksettings|quick-settings) id=winarchy.quicksettings; payload='{}' ;;
-    notifications|calendar) id=winarchy.notifcenter; payload='{}' ;;
-    taskview|task-view) id=winarchy.taskview; payload='{}' ;;
-    settings) id=winarchy.settings; payload='{}' ;;
+    start) panel=start; payload='{"mode":"start"}' ;;
+    search) panel=start; payload='{"mode":"search"}' ;;
+    run) panel=start; payload='{"mode":"run"}' ;;
+    quicksettings|quick-settings) panel=quicksettings ;;
+    notifications|calendar) panel=notifcenter ;;
+    taskview|task-view) panel=taskview ;;
+    settings) panel=settings ;;
     *) die "open takes start, search, run, quicksettings, notifications, taskview or settings" ;;
   esac
-  omarchy-shell shell toggle "$id" "${2:-$payload}"
+  payload=$(jq -c --arg panel "$panel" '. + { panel: $panel }' <<<"${2:-$payload}") || die "the payload is not JSON"
+  omarchy-shell shell toggle "$PLUGIN_ID" "$payload"
 }
 
 keys() {
@@ -679,27 +779,30 @@ doctor() {
   say "Winarchy 11 doctor"
   check "Omarchy 4.6 or later" '[[ $(omarchy-version 2>/dev/null | cut -d. -f1-2 | tr -d v) > 4.5 ]]' "omarchy update"
   check "Hyprland Lua config" '[[ -f $CONFIG/hypr/hyprland.lua ]]'
-  check "Winarchy hook in hyprland.lua" 'grep -q "hypr.winarchy" "$CONFIG/hypr/hyprland.lua"' "run install.sh"
+  check "Winarchy hook in hyprland.lua" 'grep -q "hypr.winarchy" "$CONFIG/hypr/hyprland.lua"' "winarchy setup"
   check "Omarchy titlebars" '[[ -f /usr/lib/omarchy-hyprland-titlebars/titlebars.so ]]'
   check "jq" 'command -v jq'
   check "fd (file search)" 'command -v fd' "omarchy pkg add fd"
   check "Inter font (or Segoe UI Variable)" 'fc-list : family | grep -iE "Inter|Segoe UI Variable" >/dev/null' "omarchy pkg add inter-font"
-  for p in winarchy-common winarchy.taskbar winarchy.overflow winarchy.tray "${WINARCHY_PLUGINS[@]}"; do
-    check "plugin $p" '[[ -e $CONFIG/omarchy/plugins/$p ]]'
-  done
+  check "the plugin" 'omarchy-plugin-validate "$PLUGIN"' "omarchy plugin add https://github.com/inspiretelapps/winarchy11"
   check "theme winarchy-11-light" '[[ -e $CONFIG/omarchy/themes/winarchy-11-light ]]'
   check "theme winarchy-11-dark" '[[ -e $CONFIG/omarchy/themes/winarchy-11-dark ]]'
-  check "OpenXplorer (File Explorer, optional)" 'command -v openxplorer' "tools/build-openxplorer.sh"
-  check "OmaTask (Task Manager, optional)" 'command -v omatask' "tools/build-omatask.sh"
+  check "OpenXplorer (File Explorer, optional)" 'command -v openxplorer' "winarchy setup --extras"
+  check "OmaTask (Task Manager, optional)" 'command -v omatask' "winarchy setup --extras"
   check "Win11 icon theme (optional)" '[[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]' "yay -S win11-icon-theme-git"
   check "Lock Screen Explorer (lock screen, optional)" '[[ -d $LOCK_PLUGIN ]]' "omarchy plugin add https://github.com/SirJul1337/omarchy-lock-explorer.git --enable, then winarchy mode windows"
-  check "theme-set hook" '[[ -x $CONFIG/omarchy/hooks/theme-set.d/winarchy ]]' "run install.sh"
+  check "theme-set hook" '[[ -x $CONFIG/omarchy/hooks/theme-set.d/winarchy ]]' "winarchy setup"
   check "Window Zones (drag snapping, optional)" '[[ -e $CONFIG/omarchy/plugins/io.github.derjungeherr.window-zones ]]' "omarchy plugin add https://github.com/DerJungeHerr/omarchy-window-zones --enable"
   say "mode: $(current_mode)"
   (( ok )) || return 1
 }
 
 case ${1:-} in
+  switch) cmd_switch ;;
+  setup) shift; cmd_setup "$@" ;;
+  uninstall) shift; cmd_uninstall "$@" ;;
+  migrate) cmd_migrate ;;
+  align) shift; cmd_align "$@" ;;
   mode) shift; cmd_mode "$@" ;;
   theme) shift; cmd_theme "$@" ;;
   show-desktop) show_desktop ;;
@@ -712,6 +815,6 @@ case ${1:-} in
   theme-hook) apply_windows_look ;;
   keys) keys ;;
   doctor) doctor ;;
-  ""|-h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  ""|-h|--help|help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (winarchy --help)" ;;
 esac

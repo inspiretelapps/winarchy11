@@ -1,25 +1,29 @@
 #!/bin/bash
-# Install Winarchy 11 into this user's Omarchy, without turning it on.
+# Set Winarchy 11 up in this user's Omarchy, without turning it on.
 #
-#   ./install.sh            install (or update) the themes, shell plugins,
-#                           Hyprland module and the `winarchy` command
-#   ./install.sh --dry-run  show what would change and change nothing
-#   ./install.sh --extras   also install what makes it look like Windows:
-#                           the Inter font, the Win11 icon theme, OpenXplorer
-#                           (File Explorer, built from source with Winarchy's
-#                           patch), OmaTask (Task Manager, likewise) and Window
-#                           Zones (drag snapping). Each step
-#                           asks for your password where it needs it.
+#   winarchy setup, or ./install.sh in a checkout:
+#     (nothing)   say what will change, ask, then set up (or update)
+#     --yes       do not ask
+#     --dry-run   show every step and change nothing
+#     --extras    also install what makes it look like Windows: the Inter font,
+#                 the Win11 icon theme, OpenXplorer (File Explorer, built from
+#                 source with Winarchy's patch), OmaTask (Task Manager,
+#                 likewise) and Window Zones (drag snapping). Each step asks
+#                 for your password where it needs it.
 #
 # Afterwards `winarchy mode windows` switches to the Windows desktop and
-# `winarchy mode omarchy` back. ./uninstall.sh removes everything again.
+# `winarchy mode omarchy` back. `winarchy uninstall` removes everything again.
 #
 # What it touches, all inside your home folder:
-#   ~/.config/omarchy/plugins/winarchy*      shell plugins (copied)
+#   ~/.config/omarchy/plugins/io.github.inspiretelapps.winarchy
+#                                            the plugin (copied, when this is
+#                                            run from a checkout elsewhere)
 #   ~/.config/omarchy/themes/winarchy-11-*   the two themes (copied)
-#   ~/.config/hypr/winarchy.lua              Windows-mode Hyprland module
+#   ~/.config/omarchy/hooks/theme-set.d/winarchy  icons after a theme switch
+#   ~/.config/hypr/winarchy.lua              loads the plugin's Hyprland module
 #   ~/.config/hypr/hyprland.lua              three lines, each ending "-- winarchy"
 #   ~/.local/bin/winarchy, winarchy-update   the command
+#   ~/.local/share/winarchy/uninstall.sh     to remove it all, even without the plugin
 #   ~/.config/winarchy/                      Winarchy's own settings
 # Without --extras nothing under /usr is changed and no packages are installed.
 
@@ -30,6 +34,12 @@ CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}
 BIN=$HOME/.local/bin
 PLUGINS=$CONFIG/omarchy/plugins
+PLUGIN_ID=io.github.inspiretelapps.winarchy
+PLUGIN=$PLUGINS/$PLUGIN_ID
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/winarchy
+# Winarchy up to 0.1 was these ten folders.
+OLD_PLUGINS=(winarchy-common winarchy.taskbar winarchy.overflow winarchy.tray winarchy.start winarchy.quicksettings
+             winarchy.notifcenter winarchy.taskview winarchy.settings winarchy.desktop)
 THEMES=$CONFIG/omarchy/themes
 HYPR=$CONFIG/hypr
 HYPRLAND=$HYPR/hyprland.lua
@@ -38,17 +48,25 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 DRY=0
 EXTRAS=0
+YES=0
 for arg in "$@"; do
   case $arg in
     --dry-run|-n) DRY=1 ;;
     --extras) EXTRAS=1 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) die "unknown option $arg (--dry-run, --extras)" ;;
+    --yes|-y) YES=1 ;;
+    -h|--help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown option $arg (--yes, --dry-run, --extras)" ;;
   esac
 done
 
 
 run() { if (( DRY )); then say "  would: $*"; else "$@"; fi; }
+# A fresh copy of a folder, without what only a checkout needs.
+copy_folder() {
+  rm -rf "$2"
+  mkdir -p "$2"
+  tar -C "$1" --exclude=./.git --exclude=./docs/screenshots -cf - . | tar -C "$2" -xf -
+}
 
 # ------------------------------------------------------------- checks
 say "Checking this system"
@@ -64,18 +82,44 @@ fi
 say "  Omarchy $version"
 [[ -f $HYPRLAND ]] || die "no $HYPRLAND: Omarchy 4.6 configures Hyprland in Lua"
 grep -q 'default.hypr.omarchy' "$HYPRLAND" || die "$HYPRLAND does not load Omarchy's defaults; not touching it"
-for tool in jq rsync hyprctl omarchy-shell; do
+for tool in jq hyprctl omarchy-shell; do
   command -v "$tool" >/dev/null || die "$tool is needed"
 done
 command -v fd >/dev/null || warn "fd is missing: Start's file search needs it (omarchy pkg add fd)"
 [[ -f /usr/lib/omarchy-hyprland-titlebars/titlebars.so ]] || warn "Omarchy's titlebars are not installed: windows will have no Windows-style title bar"
 if (( ! EXTRAS )); then
-  command -v openxplorer >/dev/null || say "  optional: OpenXplorer, the Windows 11 File Explorer (./install.sh --extras)"
-  command -v omatask >/dev/null || say "  optional: OmaTask, the Task Manager (./install.sh --extras)"
-  [[ -d /usr/share/icons/Win11 ]] || say "  optional: Win11 icon theme (./install.sh --extras)"
+  command -v openxplorer >/dev/null || say "  optional: OpenXplorer, the Windows 11 File Explorer (winarchy setup --extras)"
+  command -v omatask >/dev/null || say "  optional: OmaTask, the Task Manager (winarchy setup --extras)"
+  [[ -d /usr/share/icons/Win11 ]] || say "  optional: Win11 icon theme (winarchy setup --extras)"
 fi
 if ! fc-list : family 2>/dev/null | grep -iE 'Segoe UI Variable|Inter' >/dev/null; then
-  (( EXTRAS )) || warn "neither Segoe UI Variable nor Inter is installed; Winarchy falls back to Noto Sans (./install.sh --extras adds Inter)"
+  (( EXTRAS )) || warn "neither Segoe UI Variable nor Inter is installed; Winarchy falls back to Noto Sans (winarchy setup --extras adds Inter)"
+fi
+
+[[ $REPO -ef $PLUGIN || ! -d $PLUGIN/.git ]] ||
+  die "Winarchy came from 'omarchy plugin add'. Update it with 'omarchy plugin update $PLUGIN_ID', or remove it first to install from this checkout"
+
+# ------------------------------------------------------------ consent
+if (( ! DRY && ! YES )); then
+  cat <<EOF
+
+Winarchy 11 will now
+  - add two themes, Winarchy 11 Light and Dark
+  - add three marked lines to $HYPRLAND, after backing it up
+  - put the 'winarchy' command in $BIN
+
+Nothing is switched on by that alone. Turning the Windows desktop on then saves
+your bar, theme and workspace layouts first, and 'winarchy mode omarchy' puts
+them back. 'winarchy uninstall' removes all of it.
+
+EOF
+  [[ -t 0 ]] || die "this needs a yes: run it in a terminal, or pass --yes"
+  if command -v gum >/dev/null; then
+    gum confirm "Set Winarchy 11 up?" || exit 130
+  else
+    read -r -p "Set Winarchy 11 up? [y/N] " answer
+    [[ $answer == [yY]* ]] || exit 130
+  fi
 fi
 
 # ------------------------------------------------------------- backup
@@ -86,30 +130,62 @@ run mkdir -p "$backup"
 run cp -a "$HYPRLAND" "$backup/hyprland.lua"
 
 # ------------------------------------------------------------- files
-say "Installing the shell plugins"
-run mkdir -p "$PLUGINS"
-for dir in "$REPO"/plugins/winarchy*; do
-  id=$(basename "$dir")
-  # A symlink from an earlier development setup is replaced by a copy: the
-  # shell only notices edits to plugin files that live under ~/.config.
-  [[ -L $PLUGINS/$id ]] && run rm -f "$PLUGINS/$id"
-  run rsync -a --delete "$dir/" "$PLUGINS/$id/"
-  say "  $id"
-done
+if [[ ! $REPO -ef $PLUGIN ]]; then
+  say "Installing the plugin"
+  run mkdir -p "$PLUGINS"
+  # A symlink from a development setup is replaced by a copy: the shell only
+  # notices edits to plugin files that live under ~/.config.
+  if [[ -L $PLUGIN ]]; then run rm -f "$PLUGIN"; fi
+  run copy_folder "$REPO" "$PLUGIN"
+  run omarchy-shell -q shell rescanPlugins
+fi
 
 say "Installing the themes"
 run mkdir -p "$THEMES"
 for dir in "$REPO"/themes/*; do
-  run rsync -a --delete "$dir/" "$THEMES/$(basename "$dir")/"
+  run copy_folder "$dir" "$THEMES/$(basename "$dir")"
   say "  $(basename "$dir")"
 done
 
 say "Installing the Hyprland module and the winarchy command"
-run cp "$REPO/hypr/winarchy.lua" "$HYPR/winarchy.lua"
-run mkdir -p "$BIN"
+# Only a pointer, so that updating the plugin updates the module. With the
+# plugin gone it fails inside hyprland.lua's pcall, and Hyprland starts as usual.
+if (( ! DRY )); then
+  cat >"$HYPR/winarchy.lua" <<'EOF'
+-- Winarchy 11: loads the Windows mode module from the plugin.
+return dofile((os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config"))
+  .. "/omarchy/plugins/io.github.inspiretelapps.winarchy/hypr/winarchy.lua")
+EOF
+else
+  say "  would write $HYPR/winarchy.lua"
+fi
+run mkdir -p "$BIN" "$DATA" "$CONFIG/winarchy" "$STATE/winarchy"
 run install -m 0755 "$REPO/bin/winarchy" "$BIN/winarchy"
 run install -m 0755 "$REPO/bin/winarchy-update" "$BIN/winarchy-update"
-run mkdir -p "$CONFIG/winarchy" "$STATE/winarchy"
+run install -m 0755 "$REPO/uninstall.sh" "$DATA/uninstall.sh"
+if (( ! DRY )) && [[ ! -e $STATE/winarchy/mode ]]; then echo omarchy >"$STATE/winarchy/mode"; fi
+
+# ------------------------------------------------- from nine plugins to one
+old=()
+for id in "${OLD_PLUGINS[@]}"; do
+  if [[ -e $PLUGINS/$id || -L $PLUGINS/$id ]]; then old+=("$id"); fi
+done
+if (( ${#old[@]} )); then
+  say "Moving the taskbar over from the old separate plugins (kept in $backup/plugins)"
+  if (( DRY )); then
+    WINARCHY_DRY_RUN=1 bash "$REPO/bin/winarchy" migrate
+  else
+    for file in "$CONFIG/omarchy/shell.json" "$STATE/winarchy/taskbar.json"; do
+      if [[ -f $file ]]; then cp -a "$file" "$backup/"; fi
+    done
+    bash "$PLUGIN/bin/winarchy" migrate
+  fi
+  run mkdir -p "$backup/plugins"
+  for id in "${old[@]}"; do run mv "$PLUGINS/$id" "$backup/plugins/$id"; done
+  # The lock screen design names the plugin's folder.
+  design=$CONFIG/omarchy/lock-designs/Windows-11.qml
+  if [[ -f $design ]]; then run cp "$REPO/plugins/winarchy-common/lock/Windows-11.qml" "$design"; fi
+fi
 
 # Omarchy resets the icon theme on every theme switch; this puts the Win11
 # icons back afterwards while Windows mode is on (and does nothing otherwise).
@@ -119,7 +195,8 @@ if (( ! DRY )); then
   printf '#!/bin/bash\n# Winarchy 11: Win11 icons after a theme switch, in Windows mode only.\nexec "$HOME/.local/bin/winarchy" theme-hook "$@"\n' >"$CONFIG/omarchy/hooks/theme-set.d/winarchy"
   chmod +x "$CONFIG/omarchy/hooks/theme-set.d/winarchy"
 fi
-(( DRY )) || printf '%s\n' "$REPO" >"$CONFIG/winarchy/.repo"
+# Where winarchy-update pulls from, for an install from a checkout.
+if (( ! DRY )) && [[ ! $REPO -ef $PLUGIN ]]; then printf '%s\n' "$REPO" >"$CONFIG/winarchy/.repo"; fi
 
 # ------------------------------------------------------------- hook
 # Three lines, each marked, so uninstall.sh can take exactly them out again.
@@ -194,14 +271,7 @@ install_extras() {
     say "  Win11 icon theme: already installed"
   else
     say "  Win11 icon theme (AUR: win11-icon-theme-git)"
-    if command -v yay >/dev/null; then
-      run yay -S --needed --noconfirm win11-icon-theme-git
-    else
-      local aur; aur=$(mktemp -d)
-      run git clone https://aur.archlinux.org/win11-icon-theme-git.git "$aur/win11-icon-theme-git"
-      (( DRY )) || (cd "$aur/win11-icon-theme-git" && makepkg -si --noconfirm)
-      rm -rf "$aur"
-    fi
+    run omarchy-pkg-aur-add win11-icon-theme-git || warn "the icon theme did not install; Winarchy works without it"
   fi
 
   # OpenXplorer with Winarchy's patch: the binary holds the name of the

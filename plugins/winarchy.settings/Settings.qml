@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Commons as Commons
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 import "../winarchy-common/SettingsIndex.js" as SettingsIndex
 
 // Winarchy Settings (Win + I): a real window with Windows 11's sidebar of
@@ -41,7 +42,7 @@ Item {
   function run(argv) { Quickshell.execDetached(argv) }
   function inTerminal(command) { Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", command]) }
   function openPanel(id, payload) {
-    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", id, JSON.stringify(payload || {})])
+    Quickshell.execDetached(Panels.command(id, payload))
   }
 
   FloatingWindow {

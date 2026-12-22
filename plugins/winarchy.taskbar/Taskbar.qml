@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 import "../winarchy-common/TaskModel.js" as TaskModel
 
 // The middle of a Windows 11 taskbar: Start, Search, Task View, then the
@@ -47,10 +48,9 @@ BarWidget {
 
   // ------------------------------------------------------------- helpers
   function toggleOverlay(id, payload) {
-    var json = JSON.stringify(payload || {})
     var shell = root.shellRef
-    if (shell && typeof shell.toggle === "function" && shell.toggle(id, json)) return
-    root.bar.run("omarchy-shell shell toggle " + Util.shellQuote(id) + " " + Util.shellQuote(json))
+    if (shell && typeof shell.toggle === "function" && shell.toggle(Panels.PLUGIN, Panels.payload(id, payload))) return
+    root.bar.run(Panels.command(id, payload).map(Util.shellQuote).join(" "))
   }
 
   function launchEntry(id) {

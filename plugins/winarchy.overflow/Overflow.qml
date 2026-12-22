@@ -5,7 +5,7 @@ import "../winarchy.tray"
 
 // The hidden-icons chevron as a widget of its own, so that other widgets can
 // stand between it and the network icon, as apps' own icons do on Windows.
-// Without it on the bar, winarchy.tray draws the chevron itself.
+// Without it on the bar, the tray draws the chevron itself.
 BarWidget {
   id: root
   moduleName: "winarchy.overflow"

@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 
 // The right end of a Windows 11 taskbar: the hidden-icons chevron, the
 // network / volume / battery group that opens Quick Settings, the clock and
@@ -23,7 +24,7 @@ BarWidget {
   readonly property bool overflowOnBar: {
     var layout = (root.bar && root.bar.layoutConfig) || {}
     for (var region in layout)
-      if (Array.isArray(layout[region]) && layout[region].some(function(w) { return w && w.id === "winarchy.overflow" })) return true
+      if (Array.isArray(layout[region]) && layout[region].some(function(w) { return w && w.id === Panels.PLUGIN && w.part === "overflow" })) return true
     return false
   }
   readonly property bool showBell: Prefs.get("showBell") !== false
@@ -88,10 +89,9 @@ BarWidget {
   readonly property var shellRef: root.bar ? root.bar.shell : null
 
   function toggleOverlay(id, payload) {
-    var json = JSON.stringify(payload || {})
     var shell = root.shellRef
-    if (shell && typeof shell.toggle === "function" && shell.toggle(id, json)) return
-    root.bar.run("omarchy-shell shell toggle " + Util.shellQuote(id) + " " + Util.shellQuote(json))
+    if (shell && typeof shell.toggle === "function" && shell.toggle(Panels.PLUGIN, Panels.payload(id, payload))) return
+    root.bar.run(Panels.command(id, payload).map(Util.shellQuote).join(" "))
   }
 
   // The clock ticks on the minute.
@@ -109,7 +109,7 @@ BarWidget {
     anchors.verticalCenter: parent.verticalCenter
     spacing: Win.px(2)
 
-    // Hidden icons, unless winarchy.overflow shows them further along the bar.
+    // Hidden icons, unless the overflow part shows them further along the bar.
     Loader {
       active: !root.overflowOnBar
       visible: !!item && item.hasIcons

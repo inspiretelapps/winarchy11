@@ -3,6 +3,7 @@ singleton Prefs 1.0 Prefs.qml
 singleton Wm 1.0 Wm.qml
 singleton Sys 1.0 Sys.qml
 singleton Notes 1.0 Notes.qml
+singleton Mode 1.0 Mode.qml
 FluentIcon 1.0 FluentIcon.qml
 WifiIcon 1.0 WifiIcon.qml
 BatteryIcon 1.0 BatteryIcon.qml

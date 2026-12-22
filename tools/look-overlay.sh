@@ -1,13 +1,20 @@
 #!/bin/bash
-# Show one Winarchy overlay plugin on screen from a throwaway Quickshell
+# Show one Winarchy panel (or the desktop icons) on screen from a throwaway Quickshell
 # (fresh code, no effect on the running shell), screenshot it, and print the
 # QML warnings it logged.
-#   tools/look-overlay.sh <plugin-dir> [payload-json] [out.png] [hold-seconds] [js-after-open]
+#   tools/look-overlay.sh <plugins/winarchy.start> [payload-json] [out.png] [hold-seconds] [js-after-open]
 set -uo pipefail
 plugin=$(realpath "$1"); payload=${2:-'{}'}; out=${3:-/tmp/look-overlay.png}; hold=${4:-1.4}; after=${5:-}
 repo=$(cd "$(dirname "$0")/.." && pwd)
-entry=$(jq -r '.entryPoints.menu // .entryPoints.overlay // .entryPoints.panel // .entryPoints.service // empty' "$plugin/manifest.json")
-[[ -n $entry ]] || { echo "no overlay/menu/panel entry point" >&2; exit 1; }
+case $(basename "$plugin") in
+  winarchy.start) entry=Start.qml ;;
+  winarchy.quicksettings) entry=QuickSettings.qml ;;
+  winarchy.notifcenter) entry=NotifCenter.qml ;;
+  winarchy.taskview) entry=TaskView.qml ;;
+  winarchy.settings) entry=Settings.qml ;;
+  winarchy.desktop) entry=Desktop.qml ;;
+  *) echo "not a panel: $plugin" >&2; exit 1 ;;
+esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/config/wa"
 for item in "$OMARCHY_PATH"/shell/*; do

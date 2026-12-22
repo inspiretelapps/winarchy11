@@ -4,13 +4,14 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 import "../winarchy-common/SettingsIndex.js" as SettingsIndex
 import "../winarchy-common/Power.js" as Power
 
 // Windows 11 Start: a search box across the top, a six-column grid of pinned
 // apps with All apps behind it, recommended files, and the account and power
 // buttons along the bottom. Typing anywhere searches apps, settings, files
-// and folders. The same plugin draws the Run dialog (Win + R).
+// and folders. It draws the Run dialog too (Win + R).
 //
 // Payload: {"mode": "start" | "search" | "run"}.
 Item {
@@ -62,7 +63,7 @@ Item {
 
   function toggleOther(id, payload) {
     root.dismiss()
-    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", id, JSON.stringify(payload || {})])
+    Quickshell.execDetached(Panels.command(id, payload))
   }
 
   // --------------------------------------------------------------- apps

@@ -13,29 +13,33 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${1:-$HOME/Apps/omatask}
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
+LAUNCHER=$DATA/applications/omatask.desktop
 GIT=(git -c user.name=Winarchy -c user.email=winarchy@localhost)
 
 if [[ ! -d $SRC/.git ]]; then
   git clone https://github.com/FabianJ-L/omatask.git "$SRC"
+else
+  git -C "$SRC" fetch -q origin
 fi
-cd "$SRC"
-git fetch -q origin
-# Rebuilt from upstream and this repo's patch each time, so an updated patch
-# gets in. The one before is kept as winarchy-local-previous.
-if git rev-parse -q --verify winarchy-local >/dev/null; then
-  git branch -f winarchy-local-previous winarchy-local
+# The build before this one is kept as winarchy-local-previous.
+if git -C "$SRC" rev-parse -q --verify winarchy-local >/dev/null; then
+  git -C "$SRC" branch -f winarchy-local-previous winarchy-local
 fi
-git checkout -q -B winarchy-local origin/HEAD
-"${GIT[@]}" am -q "$REPO/patches/omatask-winarchy.patch"
+# The upstream commit the patch is made for and tested with, written out in
+# full: newer ones can break the patch, and nothing unreviewed gets built. One
+# chain, so that a step that fails cannot let another version be built.
+git -C "$SRC" checkout -q --detach 610a75517ba9792b9d1048208a9192b191218da7 &&
+  "${GIT[@]}" -C "$SRC" am -q "$REPO/patches/omatask-winarchy.patch" &&
+  (cd "$SRC" && ./bin/build) ||
+  { echo "build-omatask: failed, nothing was installed" >&2; exit 1; }
+git -C "$SRC" branch -f winarchy-local HEAD
 
-./bin/build
-install -Dm755 build/omatask "$HOME/.local/bin/omatask"
-install -Dm644 pkgbuild/omatask.svg "$DATA/icons/hicolor/scalable/apps/omatask.svg"
+install -Dm755 "$SRC/build/omatask" "$HOME/.local/bin/omatask"
+install -Dm644 "$SRC/pkgbuild/omatask.svg" "$DATA/icons/hicolor/scalable/apps/omatask.svg"
 # The launcher entry as upstream ships it; 'winarchy mode windows' derives the
 # Task Manager entry from this copy, and Omarchy mode puts it back.
-install -Dm644 pkgbuild/omatask.desktop "$DATA/winarchy/omatask.desktop"
-target=$DATA/applications/omatask.desktop
-if [[ ! -f $target ]] || ! grep -q '^X-Winarchy=1' "$target"; then
-  install -Dm644 pkgbuild/omatask.desktop "$target"
+install -Dm644 "$SRC/pkgbuild/omatask.desktop" "$DATA/winarchy/omatask.desktop"
+if [[ ! -f $LAUNCHER ]] || ! grep -q '^X-Winarchy=1' "$LAUNCHER"; then
+  install -Dm644 "$SRC/pkgbuild/omatask.desktop" "$LAUNCHER"
 fi
 echo "OmaTask installed in ~/.local/bin. 'winarchy mode windows' makes it the Task Manager."

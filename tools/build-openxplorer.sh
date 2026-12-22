@@ -21,26 +21,31 @@ BUILD=${SRC}-build
 
 if [[ ! -d $SRC/.git ]]; then
   git clone https://github.com/AKolenda/openxplorer.git "$SRC"
+else
+  git -C "$SRC" fetch -q origin
 fi
-cd "$SRC"
-git fetch -q origin
-# The branch is rebuilt from upstream and this repo's patch each time, so an
-# updated patch gets in. The one before is kept as winarchy-local-previous.
-if git rev-parse -q --verify winarchy-local >/dev/null; then
-  git branch -f winarchy-local-previous winarchy-local
+# The build before this one is kept as winarchy-local-previous.
+if git -C "$SRC" rev-parse -q --verify winarchy-local >/dev/null; then
+  git -C "$SRC" branch -f winarchy-local-previous winarchy-local
 fi
-git checkout -q -B winarchy-local origin/main
-git -c user.name=Winarchy -c user.email=winarchy@localhost am -q "$REPO/patches/openxplorer-winarchy.patch"
-
 mkdir -p "$BUILD"
-cd "$BUILD"
-rm -f openxplorer-*.tar.gz
-python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD"
-cp "$SRC/native/packaging/arch/PKGBUILD" .
-# An epoch makes this build newer than any AUR one, so a system update
+rm -f "$BUILD"/openxplorer-*.tar.gz
+
+# The upstream commit the patch is made for and tested with (2.1.7), written
+# out in full: newer ones can break the patch, and nothing unreviewed gets
+# built. One chain, so that a step that fails cannot let another version be
+# built. The epoch makes this build newer than any AUR one, so a system update
 # (yay -Sua) cannot replace it with upstream's and lose the patch.
-sed -i 's/^pkgrel=.*/&\nepoch=1/' PKGBUILD
-_app_id=io.winspace.Development makepkg -f --nocheck
+git -C "$SRC" checkout -q --detach 54973ef02a40e2c087a3e53212963752a7cc9c02 &&
+  git -C "$SRC" -c user.name=Winarchy -c user.email=winarchy@localhost am -q "$REPO/patches/openxplorer-winarchy.patch" &&
+  python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD" &&
+  cp "$SRC/native/packaging/arch/PKGBUILD" "$BUILD/PKGBUILD" &&
+  sed -i 's/^pkgrel=.*/&\nepoch=1/' "$BUILD/PKGBUILD" &&
+  (cd "$BUILD" && _app_id=io.winspace.Development makepkg -f --nocheck) ||
+  { echo "build-openxplorer: failed, nothing was installed" >&2; exit 1; }
+git -C "$SRC" branch -f winarchy-local HEAD
+
+cd "$BUILD"
 pkg=$(ls -t openxplorer-*.pkg.tar.* | grep -v '\.sig$' | head -1)
 sudo pacman -U "$BUILD/$pkg"
 echo "OpenXplorer installed. 'winarchy mode windows' makes it the File Explorer."

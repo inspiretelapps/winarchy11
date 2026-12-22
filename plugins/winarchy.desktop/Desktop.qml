@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons as Commons
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 
 // Desktop icons, Windows style, on a layer between the wallpaper and the
 // windows: Home, This PC and Recycle Bin, then whatever is in ~/Desktop. A
@@ -243,8 +244,8 @@ Item {
                 { separator: true },
                 { text: tr.t("Open in Terminal"), icon: "window", action: function() { Quickshell.execDetached(["omarchy-launch-terminal", "--working-directory=" + root.desktopDir]) } },
                 { separator: true },
-                { text: tr.t("Display settings"), icon: "desktop", action: function() { Quickshell.execDetached(["omarchy-shell", "shell", "toggle", "winarchy.settings", JSON.stringify({ page: "system", section: "display" })]) } },
-                { text: tr.t("Personalize"), icon: "paint_brush", action: function() { Quickshell.execDetached(["omarchy-shell", "shell", "toggle", "winarchy.settings", JSON.stringify({ page: "personalization" })]) } }
+                { text: tr.t("Display settings"), icon: "desktop", action: function() { Quickshell.execDetached(Panels.command("winarchy.settings", { page: "system", section: "display" })) } },
+                { text: tr.t("Personalize"), icon: "paint_brush", action: function() { Quickshell.execDetached(Panels.command("winarchy.settings", { page: "personalization" })) } }
               ])
             }
           }

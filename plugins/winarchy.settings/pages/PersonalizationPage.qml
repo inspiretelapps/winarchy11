@@ -150,10 +150,10 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       value: alignment.text === "left" ? "left" : "center"
       options: [{ text: page.tr.t("Center"), value: "center" }, { text: page.tr.t("Left"), value: "left" }]
-      onChosen: function(v) { page.settings.run(["omarchy", "bar", "move", "winarchy.taskbar", "--section", v, "--index", "0"]); alignLater.restart() }
+      onChosen: function(v) { page.settings.run(["winarchy", "align", v]); alignLater.restart() }
     }
   }
-  Probe { id: alignment; command: ["sh", "-c", "jq -r '.bar.layout | to_entries[] | select(.value | map(.id) | index(\"winarchy.taskbar\")) | .key' \"$HOME/.config/omarchy/shell.json\""] }
+  Probe { id: alignment; command: ["winarchy", "align"] }
   Timer { id: alignLater; interval: 800; onTriggered: alignment.refresh() }
   SettingCard {
     icon: "search"

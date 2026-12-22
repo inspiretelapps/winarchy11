@@ -5,6 +5,7 @@ import Quickshell.Bluetooth
 import Quickshell.Networking
 import qs.Commons as Commons
 import "../winarchy-common"
+import "../winarchy-common/Panels.js" as Panels
 
 // Windows 11 Quick Settings, above the tray: toggles for Wi-Fi, Bluetooth,
 // airplane mode, night light, do not disturb and accessibility, the
@@ -45,7 +46,7 @@ Item {
   }
   function settings(page) {
     root.dismiss()
-    Quickshell.execDetached(["omarchy-shell", "shell", "toggle", "winarchy.settings", JSON.stringify({ page: page })])
+    Quickshell.execDetached(Panels.command("winarchy.settings", { page: page }))
   }
 
   // Scanning only while a list is on screen.
