@@ -22,25 +22,29 @@ BUILD=${SRC}-build
 if [[ ! -d $SRC/.git ]]; then
   git clone https://github.com/AKolenda/openxplorer.git "$SRC"
 fi
+mkdir -p "$BUILD"
+rm -f "$BUILD"/openxplorer-*.tar.gz
 cd "$SRC"
-git fetch -q origin
 # The branch is rebuilt from upstream and this repo's patch each time, so an
 # updated patch gets in. The one before is kept as winarchy-local-previous.
 if git rev-parse -q --verify winarchy-local >/dev/null; then
   git branch -f winarchy-local-previous winarchy-local
 fi
-git checkout -q -B winarchy-local origin/main
-git -c user.name=Winarchy -c user.email=winarchy@localhost am -q "$REPO/patches/openxplorer-winarchy.patch"
-
-mkdir -p "$BUILD"
-cd "$BUILD"
-rm -f openxplorer-*.tar.gz
-python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD"
-cp "$SRC/native/packaging/arch/PKGBUILD" .
-# An epoch makes this build newer than any AUR one, so a system update
+# The commit is the upstream version the patch was made for and tested with.
+# To move to a newer one, change it here and refresh patches/ if it conflicts.
+# One chain, so nothing is built unless exactly that commit is checked out.
+# The epoch makes this build newer than any AUR one, so a system update
 # (yay -Sua) cannot replace it with upstream's and lose the patch.
-sed -i 's/^pkgrel=.*/&\nepoch=1/' PKGBUILD
-_app_id=io.winspace.Development makepkg -f --nocheck
+git fetch -q origin &&
+  git checkout -q --detach 54973ef02a40e2c087a3e53212963752a7cc9c02 &&
+  git -c user.name=Winarchy -c user.email=winarchy@localhost am -q "$REPO/patches/openxplorer-winarchy.patch" &&
+  git branch -f winarchy-local &&
+  python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD" &&
+  cp "$SRC/native/packaging/arch/PKGBUILD" "$BUILD/" &&
+  cd "$BUILD" &&
+  sed -i 's/^pkgrel=.*/&\nepoch=1/' PKGBUILD &&
+  _app_id=io.winspace.Development makepkg -f --nocheck ||
+  { echo "build-openxplorer.sh: could not build OpenXplorer" >&2; exit 1; }
 pkg=$(ls -t openxplorer-*.pkg.tar.* | grep -v '\.sig$' | head -1)
 sudo pacman -U "$BUILD/$pkg"
 echo "OpenXplorer installed. 'winarchy mode windows' makes it the File Explorer."

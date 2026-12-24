@@ -254,6 +254,10 @@ install_extras() {
 case ":$PATH:" in *":$BIN:"*) ;; *) warn "$BIN is not on PATH; the titlebar's minimize button and Win + D need it" ;; esac
 
 say ""
+if (( DRY )); then
+  say "Dry run: nothing was changed."
+  exit 0
+fi
 if [[ $(cat "$STATE/winarchy/mode" 2>/dev/null) == windows ]]; then
   say "Winarchy 11 is updated. Windows mode is on: 'winarchy mode windows' re-applies it, and the shell picks up new plugin code after 'omarchy restart shell'."
 else

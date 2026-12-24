@@ -7,7 +7,7 @@ repo=$(cat "$CONFIG/winarchy/.repo" 2>/dev/null || true)
 [[ -n $repo && -d $repo/.git ]] || { echo "winarchy-update: no Winarchy git checkout recorded (reinstall from one)" >&2; exit 1; }
 cd "$repo"
 before=$(git rev-parse HEAD)
-git pull --ff-only
+git pull --ff-only https://github.com/inspiretelapps/winarchy11.git master
 after=$(git rev-parse HEAD)
 if [[ $before == "$after" ]]; then
   echo "Winarchy 11 is up to date."

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.inspiretelapps.winarchy11",
+  "name": "Winarchy 11",
+  "version": "0.1.0",
+  "author": "inspiretelapps",
+  "license": "MIT",
+  "description": "A Windows 11 style desktop for Omarchy: taskbar, Start, Quick Settings, Task View, Settings and light and dark themes. The bar button sets it up, asking first, and switches between it and your own desktop.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Winarchy 11",
+    "description": "Sets up Winarchy 11 and switches desktops",
+    "category": "Desktop",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

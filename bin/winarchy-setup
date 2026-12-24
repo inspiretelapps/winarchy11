@@ -1,0 +1,38 @@
+#!/bin/bash
+# What the plugin's bar button opens: install Winarchy 11 the first time, and
+# switch between it and Omarchy's own desktop after that. Every step asks.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$(realpath "$0")")/.." && pwd)
+state=${XDG_STATE_HOME:-$HOME/.local/state}/winarchy
+winarchy=$HOME/.local/bin/winarchy
+ask() { gum confirm "$1"; }
+
+if [[ ! -x $winarchy ]]; then
+  echo "Winarchy 11 is not set up yet. This is what setup would change, all of it"
+  echo "in your home folder. uninstall.sh takes it out again."
+  echo
+  "$repo/install.sh" --dry-run
+  echo
+  ask "Set up Winarchy 11?" || exit 130
+  echo
+  echo "The extras are the Inter font, Windows style icons, File Explorer and Task"
+  echo "Manager. They install packages, build for some minutes and ask for your"
+  echo "password. You can add them later with: install.sh --extras"
+  if ask "Add the extras too?"; then
+    "$repo/install.sh" --extras
+  else
+    "$repo/install.sh"
+  fi
+  echo
+fi
+
+if [[ $(cat "$state/mode" 2>/dev/null || true) == windows ]]; then
+  ask "Switch back to your Omarchy desktop?" || exit 130
+  "$winarchy" mode omarchy
+else
+  ask "Switch to Windows 11 mode now? 'winarchy mode omarchy' switches back." || exit 130
+  "$winarchy" mode windows
+  # The shell only picks up newly installed plugins when it starts.
+  omarchy restart shell
+fi
