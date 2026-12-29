@@ -54,14 +54,14 @@ Item {
       if (!c) continue
       if (c.charAt(0) === "/") return "file://" + c
       if (c.indexOf("file://") === 0) return c
-      var p = Quickshell.iconPath(c, true)
+      var p = Win.appIcon([c]) || Quickshell.iconPath(c, true)
       if (p.length > 0) return p
     }
     var entries = DesktopEntries.applications.values
     var app = String(entry.app || "").toLowerCase()
     for (var j = 0; j < entries.length && app; j++) {
       if (String(entries[j].name).toLowerCase() === app) {
-        var q = Quickshell.iconPath(entries[j].icon, true)
+        var q = Win.appIcon([entries[j].icon]) || Quickshell.iconPath(entries[j].icon, true)
         if (q.length > 0) return q
       }
     }

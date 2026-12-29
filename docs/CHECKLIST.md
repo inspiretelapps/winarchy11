@@ -25,7 +25,7 @@ The features this project set out to copy. Status: ✅ built and checked live, �
 | Task View | Thumbnails, desktops (new, close, rename, switch), move by drag or menu | ✅ | Live |
 | File Explorer | OpenXplorer: tabs in title bar, caption buttons, command bar, breadcrumb, nav pane, details | ✅ | Live: opened from Win + E and the desktop, with no duplicate title bar |
 | Task Manager | OmaTask: Processes with app icons and End task, Performance graphs, Startup, Services; Fluent light and dark | ✅ | Live: Ctrl + Shift + Esc opens it, a second press brings back the same window (also from minimised); taskbar icon and title "Task Manager" |
-| Desktop indicator | Optional numbered desktops at the bottom left (the Omarchy bar's own workspace widget, or your clone of it) | ✅ | Live: `winarchy desktop-indicator on` and Settings > Personalization > Taskbar; kept across mode switches |
+| Desktop indicator | Optional numbered desktops at the left end, or on the right beside the hidden-icons chevron (the Omarchy bar's own workspace widget, or your clone of it) | ✅ | Live: `winarchy desktop-indicator on` and Settings > Personalization > Taskbar; kept across mode switches |
 | Icons | Win11 icon theme in Windows mode (desktop, taskbar, Start, GTK and Qt apps) | ✅ | Live, light and dark |
 | Settings | Ten categories wired to real commands | ✅ | All ten pages rendered with no QML warnings; Personalization used live |
 | Shortcuts | Windows profile, with conflicts resolved explicitly (`winarchy keys`) | ✅ | `hyprctl binds` after switching |

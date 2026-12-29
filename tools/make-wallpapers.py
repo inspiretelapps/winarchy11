@@ -167,6 +167,6 @@ if __name__ == "__main__":
         image = render(pal, slug)
         # A name of its own per theme: the shell keeps the picture it shows
         # when the next theme's has the same name.
-        path = target / f"2-ribbon-bloom-{slug.rsplit('-', 1)[1]}.webp"
+        path = target / f"3-ribbon-bloom-{slug.rsplit('-', 1)[1]}.webp"
         image.save(path, quality=93, method=6)
         print(path)

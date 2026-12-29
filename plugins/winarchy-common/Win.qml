@@ -35,27 +35,39 @@ QtObject {
     }
   }
 
-  // Windows mode's app icons: the Win11 icon theme, when it is installed.
-  // Listed once, so the taskbar and Start can prefer it per icon name.
-  property var win11Apps: ({})
-  readonly property string win11Dir: "/usr/share/icons/Win11/apps/scalable/"
-  property Process _win11: Process {
+  // The taskbar's and Start's own choice of icon, by icon name: a picture
+  // of the user's in ~/.config/winarchy/icons, else the Win11 icon theme's,
+  // else, for an app whose icon Omarchy redraws in the theme's accent, the
+  // app's own in full colour. Listed once; a later line wins.
+  property var ownIcons: ({})
+  property Process _icons: Process {
     running: true
-    command: ["sh", "-c", "ls /usr/share/icons/Win11/apps/scalable 2>/dev/null"]
+    command: ["sh", "-c", "drawn=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/icons\"\n"
+      + "for f in \"$drawn\"/*.svg; do n=${f##*/}; n=${n%.svg}\n"
+      + "  for d in scalable 512x512 256x256 128x128; do for e in svg png; do\n"
+      + "    p=/usr/share/icons/hicolor/$d/apps/$n.$e; [ -f \"$p\" ] && { echo \"$p\"; continue 3; }\n"
+      + "  done; done\n"
+      + "  p=/usr/share/pixmaps/$n.png; [ -f \"$p\" ] && echo \"$p\"\n"
+      + "done\n"
+      + "for p in /usr/share/icons/Win11/apps/scalable/*.svg \"${XDG_CONFIG_HOME:-$HOME/.config}\"/winarchy/icons/*.png \"${XDG_CONFIG_HOME:-$HOME/.config}\"/winarchy/icons/*.svg; do echo \"$p\"; done"]
     stdout: StdioCollector {
       onStreamFinished: {
         var set = {}
-        String(text).split("\n").forEach(function(f) { if (f.slice(-4) === ".svg") set[f.slice(0, -4)] = true })
-        win.win11Apps = set
+        String(text).split("\n").forEach(function(p) {
+          var name = p.slice(p.lastIndexOf("/") + 1).replace(/\.(svg|png)$/, "")
+          if (name && name !== "*") set[name] = "file://" + p
+        })
+        win.ownIcons = set
       }
     }
   }
   readonly property var iconAliases: ({
     "omarchy-browser": [browserIcon, "google-chrome", "web-browser"],
     "omarchy-terminal": [terminalIcon, "utilities-terminal"],
-    "folio": ["system-file-manager"]
+    "folio": ["system-file-manager"],
+    "omarchy-agent-claude": ["claude-desktop"]
   })
-  // The Win11 theme's icon for the first of these names it has, or "".
+  // The icon above for the first of these names that has one, or "".
   // Omarchy's Browser and Terminal launchers (often with a user's own
   // papercraft icons) show the app they open.
   function appIcon(names) {
@@ -67,7 +79,7 @@ QtObject {
       if (alias) for (var k = 0; k < alias.length; k++) if (alias[k]) list.push(alias[k])
       list.push(n)
     }
-    for (var j = 0; j < list.length; j++) if (win11Apps[list[j]]) return "file://" + win11Dir + list[j] + ".svg"
+    for (var j = 0; j < list.length; j++) if (ownIcons[list[j]]) return ownIcons[list[j]]
     return ""
   }
 

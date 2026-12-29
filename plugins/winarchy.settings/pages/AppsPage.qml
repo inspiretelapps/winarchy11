@@ -70,7 +70,7 @@ Column {
     delegate: SettingCard {
       required property var modelData
       required property int index
-      image: Quickshell.iconPath(modelData.icon || "application-x-executable", true)
+      image: Win.appIcon([modelData.icon]) || Quickshell.iconPath(modelData.icon || "application-x-executable", true)
       title: modelData.name
       description: modelData.genericName || modelData.comment || ""
       first: index === 0

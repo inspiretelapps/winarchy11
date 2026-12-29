@@ -160,6 +160,8 @@ Item {
 
   function iconFor(appId) {
     var e = DesktopEntries.heuristicLookup(appId)
+    var own = Win.appIcon([e ? e.icon : appId])
+    if (own) return own
     var p = Quickshell.iconPath(e ? e.icon : appId, true)
     return p.length > 0 ? p : Quickshell.iconPath("application-x-executable", true)
   }

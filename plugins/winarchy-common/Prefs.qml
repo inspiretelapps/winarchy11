@@ -28,6 +28,7 @@ QtObject {
     showBatteryPercent: false,
     showStayAwake: true,
     desktopIndicator: false,
+    desktopIndicatorSide: "left",   // or "right": beside the hidden-icons chevron
     transparency: true,
     showRecommended: true,
     // Clock and short dates: a Qt date format, or "" for the language's own.

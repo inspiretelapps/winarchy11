@@ -201,6 +201,6 @@ if __name__ == "__main__":
     for slug, pal in PALETTES.items():
         target = OUT / slug / "backgrounds"
         target.mkdir(parents=True, exist_ok=True)
-        path = target / f"1-glass-wave-{slug.rsplit('-', 1)[1]}.webp"
+        path = target / f"2-glass-wave-{slug.rsplit('-', 1)[1]}.webp"
         render(pal).save(path, quality=93, method=4)
         print(path)

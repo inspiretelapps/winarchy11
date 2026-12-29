@@ -7,7 +7,7 @@
 #   winarchy show-desktop            Win + D: minimize everything, again to bring it back
 #   winarchy minimize [address]      minimize a window (the active one by default)
 #   winarchy taskmgr                 Ctrl + Shift + Esc: open Task Manager, or bring its window back
-#   winarchy desktop-indicator on|off  the numbered desktops at the bottom left of the taskbar
+#   winarchy desktop-indicator on|off|left|right  the numbered desktops, at the left end of the taskbar or beside the tray
 #   winarchy taskbar top|bottom|status  the edge the taskbar is on; at the top it is as low as the camera notch
 #   winarchy desktop new|close       add a desktop, or close the current one
 #   winarchy open <panel> [json]     start, search, run, quicksettings, notifications, taskview, settings
@@ -411,27 +411,42 @@ indicator_id() {
   echo "$id"
 }
 
-# Off unless chosen, as on Windows; Settings > Personalization > Taskbar.
-left_section_json() {
-  if [[ $(pref desktopIndicator) == true ]]; then jq -nc --arg id "$(indicator_id)" '[{ id: $id }]'; else echo '[]'; fi
+# Where the numbered desktops go: off unless chosen, as on Windows; else the
+# left end of the taskbar, or the right, just before the hidden-icons chevron.
+# Settings > Personalization > Taskbar.
+indicator_side() {
+  if [[ $(pref desktopIndicator) != true ]]; then echo off
+  elif [[ $(pref desktopIndicatorSide) == right ]]; then echo right
+  else echo left; fi
 }
 
+# jq: takes the numbers out of a bar layout wherever they are, then puts them
+# on $side.
+PLACE_NUMBERS='
+  def place_numbers($id; $side):
+    map_values(map(select(.id != $id)))
+    | if $side == "left" then .left = [{ id: $id }] + (.left // [])
+      elif $side == "right" then
+        (.right // []) as $r
+        | ([$r | map(.id) | index("winarchy.overflow", "winarchy.tray") | values][0] // ($r | length)) as $at
+        | .right = $r[:$at] + [{ id: $id }] + $r[$at:]
+      else . end;'
+
 cmd_desktop_indicator() {
-  local on
   case ${1:-} in
-    on) on=true ;; off) on=false ;;
-    *) die "usage: winarchy desktop-indicator on|off" ;;
+    on|off) ;;
+    left|right) set_pref desktopIndicatorSide "\"$1\"" ;;
+    *) die "usage: winarchy desktop-indicator on|off|left|right" ;;
   esac
-  set_pref desktopIndicator "$on"
+  if [[ $1 == off ]]; then set_pref desktopIndicator false; else set_pref desktopIndicator true; fi
   [[ $(current_mode) == windows && -f $SHELL_JSON ]] || return 0
-  local id tmp; id=$(indicator_id); tmp=$(mktemp)
-  # Taken out wherever it is, then put first in the left section when on.
-  jq --arg id "$id" --argjson on "$on" '
-    .bar.layout = ((.bar.layout // {}) | map_values(map(select(.id != $id))))
-    | if $on then .bar.layout.left = ([{ id: $id }] + (.bar.layout.left // [])) else . end
+  [[ $DRY == 1 ]] && { say "would set the desktop indicator: $1"; return 0; }
+  local tmp; tmp=$(mktemp)
+  jq --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
+    .bar.layout = ((.bar.layout // {}) | place_numbers($id; $side))
   ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
   rm -f "$tmp"
-  say "Desktop indicator: ${1}"
+  say "Desktop indicator: $(indicator_side)"
 }
 
 # ---------------------------------------------------------------- taskbar
@@ -527,12 +542,12 @@ restore_taskbar() {
   jq -e '[.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would bring back the taskbar from $SAVED_TASKBAR"; return 0; }
   local tmp; tmp=$(mktemp)
-  jq --slurpfile saved "$SAVED_TASKBAR" --argjson left "$(left_section_json)" '
+  jq --slurpfile saved "$SAVED_TASKBAR" --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
     def numbers: (.id // "") | test("(^|\\.)workspaces$");
     .bar = $saved[0]
-    | if ($left | length) == 0 then .bar.layout |= map_values(map(select(numbers | not)))
+    | if $side == "off" then .bar.layout |= map_values(map(select(numbers | not)))
       elif any(.bar.layout[][]; numbers) then .
-      else .bar.layout.left = $left + (.bar.layout.left // []) end
+      else .bar.layout |= place_numbers($id; $side) end
   ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
   rm -f "$tmp"
 }
@@ -540,12 +555,13 @@ restore_taskbar() {
 shell_json_windows() {
   local tmp; tmp=$(mktemp)
   local plugins; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
-  jq --argjson ours "$plugins" --argjson left "$(left_section_json)" '
+  jq --argjson ours "$plugins" --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
     .bar = ((.bar // {}) + {
       position: "bottom",
       background: "opaque",
-      layout: ((.bar.layout // {}) + { left: $left, centerBegin: [], center: [{ id: "winarchy.taskbar" }], centerEnd: [],
-                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.overflow" }, { id: "winarchy.tray" }] })
+      layout: ((.bar.layout // {}) + { left: [], centerBegin: [], center: [{ id: "winarchy.taskbar" }], centerEnd: [],
+                right: [{ id: "omarchy.keyboard-layout" }, { id: "winarchy.overflow" }, { id: "winarchy.tray" }] }
+                | place_numbers($id; $side))
     })
     | .disabledPlugins = ((.disabledPlugins // []) | map(select(test("^winarchy") | not)))
     | .dock = ((.dock // {}) + { visibility: "off" })

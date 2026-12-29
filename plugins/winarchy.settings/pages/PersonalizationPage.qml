@@ -195,10 +195,15 @@ Column {
   SettingCard {
     icon: "square_multiple"
     title: page.tr.t("Desktop indicator")
-    description: page.tr.t("Numbered desktops at the left end of the taskbar")
+    description: page.tr.t("Numbered desktops at the left end of the taskbar, or on the right beside the hidden icons")
     first: false
     last: false
-    ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Prefs.get("desktopIndicator") === true; onToggled: function(on) { page.settings.run(["winarchy", "desktop-indicator", on ? "on" : "off"]) } }
+    ChoiceButton {
+      anchors.verticalCenter: parent.verticalCenter
+      value: Prefs.get("desktopIndicator") === true ? Prefs.get("desktopIndicatorSide") : "off"
+      options: [{ text: page.tr.t("Off"), value: "off" }, { text: page.tr.t("Left"), value: "left" }, { text: page.tr.t("Right"), value: "right" }]
+      onChosen: function(v) { page.settings.run(["winarchy", "desktop-indicator", v]) }
+    }
   }
   SettingCard {
     icon: "desktop"
