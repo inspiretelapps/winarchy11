@@ -4,5 +4,4 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 "$repo/tools/dev-sync.sh"
-install -m 755 "$repo/bin/winarchy" "$HOME/.local/bin/winarchy"
 omarchy restart shell

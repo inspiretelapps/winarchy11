@@ -50,16 +50,18 @@ omarchy restart shell      # load the new shell plugins
 
 `install.sh` checks the Omarchy version and the tools it needs. It backs up `hyprland.lua`, copies files only into your home folder, adds three marked lines to `hyprland.lua`, and validates the result with `hyprctl configerrors`, restoring the backup if Hyprland reports errors.
 
-Without `--extras` it installs no packages. `--extras` adds, skipping whatever is already in place:
+Every file it installs is listed with its checksum in `~/.local/state/winarchy/installed`. If a file or folder with one of Winarchy's names is already there and not on that list, the install stops, names it and changes nothing. A listed file you edited is moved to `~/.local/state/winarchy/install-backups` before an update replaces it, and files you add beside Winarchy's stay.
+
+Without `--extras` it installs no packages. `--extras` adds, skipping whatever is already in place. The icon theme, OpenXplorer, OmaTask and Window Zones come at fixed versions, and each build uses a new folder:
 
 | Extra | What it gives | How |
 |---|---|---|
 | Inter | the closest open font to Segoe UI Variable | `omarchy pkg add inter-font` |
 | fd | file search in Start | `omarchy pkg add fd` |
-| Win11 icon theme | Windows-style app, folder and desktop icons | AUR `win11-icon-theme-git` |
+| Win11 icon theme | Windows-style app, folder and desktop icons | `tools/build-win11-icons.sh`: builds the AUR recipe `win11-icon-theme-git` |
 | OpenXplorer | the Windows 11 File Explorer | `tools/build-openxplorer.sh`: builds upstream with `patches/openxplorer-winarchy.patch` (needs Rust, about 5 minutes) |
 | OmaTask | the Task Manager | `tools/build-omatask.sh`: builds upstream with `patches/omatask-winarchy.patch` into `~/.local` (Qt 6, about a minute, no password) |
-| Window Zones | drag-to-edge snapping and a snap layout panel | `omarchy plugin add` |
+| Window Zones | drag-to-edge snapping and a snap layout panel | `omarchy plugin add`, after a question of its own: it is someone else's plugin and runs inside the shell |
 
 Also try Settings → Time & language for a 24-hour clock and your date format.
 
@@ -69,11 +71,11 @@ Also try Settings → Time & language for a 24-hour clock and your date format.
 
 ```sh
 cd ~/.config/omarchy/plugins/io.github.inspiretelapps.winarchy11   # or your own checkout
-./uninstall.sh             # back to Omarchy mode, then removes Winarchy's files
+./uninstall.sh             # back to Omarchy mode, then removes the files on Winarchy's list
 omarchy plugin remove io.github.inspiretelapps.winarchy11           # the bar button, if you added the plugin
 ```
 
-Run `uninstall.sh` first: removing the plugin alone takes away the button and the checkout, not the desktop. `--purge` also drops Winarchy's settings. The extras stay installed; remove those you don't want with `omarchy pkg drop` or, for OmaTask, by deleting `~/.local/bin/omatask`.
+Run `uninstall.sh` first: removing the plugin alone takes away the button and the checkout, not the desktop. Only listed files are removed: one you edited is moved to the backups, and yours stay. `--purge` also drops Winarchy's settings, not the backups. The extras stay installed; remove those you don't want with `omarchy pkg drop` or, for OmaTask, by deleting `~/.local/bin/omatask`.
 
 ## The `winarchy` command
 

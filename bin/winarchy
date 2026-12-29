@@ -36,6 +36,26 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'winarchy: %s\n' "$*" >&2; exit 1; }
 run() { if [[ $DRY == 1 ]]; then say "would run: $*"; else "$@"; fi; }
 
+# The list of files that are Winarchy's (owned_put, used for those made later).
+OWNED_LIB=$CONFIG/omarchy/plugins/winarchy-common/owned.sh
+[[ -r $OWNED_LIB ]] && source "$OWNED_LIB"
+
+# shell_json_put file: make it the shell's config, the way Omarchy's own bar and
+# dock commands do: its helper writes the file whole, follows a link from
+# dotfiles and has the running shell read it. THEME_LAYOUT is emptied because
+# these are the user's own settings, not edits to a theme's layout.
+shell_json_put() {
+  local helper new
+  helper=$(command -v omarchy-shell-config) || helper=${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-shell-config
+  [[ -r $helper ]] || { printf 'winarchy: omarchy-shell-config is missing\n' >&2; return 1; }
+  new=$(jq -ce 'objects' "$1") || { printf 'winarchy: no usable shell config in %s\n' "$1" >&2; return 1; }
+  (
+    export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+    source "$helper"
+    THEME_LAYOUT="" commit '$new' --argjson new "$new"
+  )
+}
+
 current_mode() { [[ -r $MODE_FILE ]] && tr -d '[:space:]' <"$MODE_FILE" || echo omarchy; }
 
 pref() { jq -r --arg k "$1" '.[$k] // empty' "$PREFS" 2>/dev/null; }
@@ -80,8 +100,8 @@ sync_auto_timer() {
   local unit=$CONFIG/systemd/user
   if [[ $(pref appearance) == auto && $(current_mode) == windows ]]; then
     [[ $DRY == 1 ]] && { say "would enable winarchy-appearance.timer"; return; }
-    mkdir -p "$unit"
-    cat >"$unit/winarchy-appearance.service" <<EOF
+    local new; new=$(mktemp -d)
+    cat >"$new/service" <<EOF
 [Unit]
 Description=Winarchy 11: light or dark by the time of day
 
@@ -89,7 +109,7 @@ Description=Winarchy 11: light or dark by the time of day
 Type=oneshot
 ExecStart=$(command -v winarchy) theme auto
 EOF
-    cat >"$unit/winarchy-appearance.timer" <<EOF
+    cat >"$new/timer" <<EOF
 [Unit]
 Description=Winarchy 11: check light or dark every 15 minutes
 
@@ -100,6 +120,9 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+    if ! owned_put "$new/service" "$unit/winarchy-appearance.service" ||
+       ! owned_put "$new/timer" "$unit/winarchy-appearance.timer"; then rm -rf "$new"; return 1; fi
+    rm -rf "$new"
     systemctl --user daemon-reload
     systemctl --user enable --now winarchy-appearance.timer >/dev/null 2>&1
   else
@@ -286,7 +309,7 @@ lock_on() {
   say "Lock screen: Windows 11"
   [[ $DRY == 1 ]] && return 0
   mkdir -p "$(dirname "$LOCK_FILE")" "$PROFILE"
-  cmp -s "$LOCK_SOURCE" "$LOCK_FILE" || cp "$LOCK_SOURCE" "$LOCK_FILE"
+  owned_put "$LOCK_SOURCE" "$LOCK_FILE" || return 0
   omarchy-shell lock rescanDesigns >/dev/null 2>&1 || true
   omarchy-shell lock reloadDesigns >/dev/null 2>&1 || true
   [[ -f $PROFILE/lock-design ]] && return 0
@@ -444,7 +467,7 @@ cmd_desktop_indicator() {
   local tmp; tmp=$(mktemp)
   jq --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
     .bar.layout = ((.bar.layout // {}) | place_numbers($id; $side))
-  ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
   rm -f "$tmp"
   say "Desktop indicator: $(indicator_side)"
 }
@@ -517,7 +540,7 @@ cmd_taskbar() {
     | .bar.layout |= map_values(map(select(.id != "winarchy.taskbar")))
     | .bar.layout[$section] = ((.bar.layout[$section] // []) + [$taskbar])
     | .bar.position = $to
-  ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
+  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
   rm -f "$tmp"
   sync_taskbar_size
   sleep 0.6
@@ -548,7 +571,7 @@ restore_taskbar() {
     | if $side == "off" then .bar.layout |= map_values(map(select(numbers | not)))
       elif any(.bar.layout[][]; numbers) then .
       else .bar.layout |= place_numbers($id; $side) end
-  ' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
   rm -f "$tmp"
 }
 
@@ -569,7 +592,8 @@ shell_json_windows() {
         | $p + ($ours | map(select(. as $id | ($p | map(.id) | index($id)) == null)) | map({ id: . })))
   ' "$SHELL_JSON" >"$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
   if [[ $DRY == 1 ]]; then say "would write $SHELL_JSON:"; jq -c '.bar.layout, .dock' "$tmp"; rm -f "$tmp"; return; fi
-  cat "$tmp" >"$SHELL_JSON"; rm -f "$tmp"
+  shell_json_put "$tmp" || { rm -f "$tmp"; die "could not write $SHELL_JSON"; }
+  rm -f "$tmp"
 }
 
 # Taskbars laid out before the chevron was a widget of its own.
@@ -579,7 +603,7 @@ add_overflow() {
   [[ $DRY == 1 ]] && { say "would put the hidden-icons chevron on the taskbar as its own widget"; return 0; }
   local tmp; tmp=$(mktemp)
   jq '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))' \
-    "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SHELL_JSON"
+    "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
   rm -f "$tmp"
 }
 
@@ -636,7 +660,7 @@ mode_omarchy() {
   [[ -d $PROFILE ]] || die "no saved Omarchy setup in $PROFILE"
   save_taskbar
   say "Restoring the Omarchy setup from $PROFILE"
-  [[ -f $PROFILE/shell.json ]] && run cp -a "$PROFILE/shell.json" "$SHELL_JSON"
+  [[ -f $PROFILE/shell.json ]] && run shell_json_put "$PROFILE/shell.json"
   # The taskbar's own height goes with it.
   if [[ -f $PROFILE/shell.toml ]]; then run cp -a "$PROFILE/shell.toml" "$SHELL_TOML"
   elif grep -qF "$TASKBAR_MARK" "$SHELL_TOML" 2>/dev/null; then run sed -i "/$TASKBAR_MARK/d" "$SHELL_TOML"; fi
@@ -789,7 +813,7 @@ doctor() {
   check "theme winarchy-11-dark" '[[ -e $CONFIG/omarchy/themes/winarchy-11-dark ]]'
   check "OpenXplorer (File Explorer, optional)" 'command -v openxplorer' "tools/build-openxplorer.sh"
   check "OmaTask (Task Manager, optional)" 'command -v omatask' "tools/build-omatask.sh"
-  check "Win11 icon theme (optional)" '[[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]' "yay -S win11-icon-theme-git"
+  check "Win11 icon theme (optional)" '[[ -d /usr/share/icons/Win11 || -d $HOME/.local/share/icons/Win11 ]]' "./install.sh --extras"
   check "Lock Screen Explorer (lock screen, optional)" '[[ -d $LOCK_PLUGIN ]]' "omarchy plugin add https://github.com/SirJul1337/omarchy-lock-explorer.git --enable, then winarchy mode windows"
   check "theme-set hook" '[[ -x $CONFIG/omarchy/hooks/theme-set.d/winarchy ]]' "run install.sh"
   check "Window Zones (drag snapping, optional)" '[[ -e $CONFIG/omarchy/plugins/io.github.derjungeherr.window-zones ]]' "omarchy plugin add https://github.com/DerJungeHerr/omarchy-window-zones --enable"

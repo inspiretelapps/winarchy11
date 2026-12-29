@@ -8,7 +8,8 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/winarchy
 winarchy=$HOME/.local/bin/winarchy
 ask() { gum confirm "$1"; }
 
-if [[ ! -x $winarchy ]]; then
+# Set up means by Winarchy: another program called winarchy does not count.
+if [[ ! -f $state/installed && ! -f ${XDG_CONFIG_HOME:-$HOME/.config}/winarchy/.repo ]] || [[ ! -x $winarchy ]]; then
   echo "Winarchy 11 is not set up yet. This is what setup would change, all of it"
   echo "in your home folder. uninstall.sh takes it out again."
   echo
