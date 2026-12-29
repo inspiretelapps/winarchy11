@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Render the Winarchy 11 "Glass Wave" wallpapers.
 
-An original, procedurally generated abstract: sheets of tinted glass that
-sweep across the screen and overlap. No third-party artwork is used and no
-logo is shown, so the output can be redistributed with the project.
+An original, procedurally generated abstract: a large sheet of tinted glass
+over a deep blue ribbon, with Winarchy's own mark (the Omarchy symbol in four
+blocks, as on the Start button) showing softly through it. No third-party artwork or Microsoft
+logo is used, so the output can be redistributed with the project.
 
   uv run --with numpy --with pillow tools/make-waves.py [out_dir] [width height]
 """
@@ -11,7 +12,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "themes")
 W = int(sys.argv[2]) if len(sys.argv) > 2 else 3840
@@ -56,67 +57,144 @@ def curve(points):
     return y.astype(np.float32)[None, :]
 
 
-def blur(mask, radius):
-    """Gaussian blur of a 0..1 mask, done small: it is only ever soft."""
-    im = Image.fromarray((mask * 255).astype(np.uint8)).resize((W // 4, H // 4))
-    im = im.filter(ImageFilter.GaussianBlur(radius * W / 4)).resize((W, H), Image.BICUBIC)
-    return np.asarray(im, np.float32) / 255
+# A large sheet of clear glass hangs from the top, its lower edge folding over
+# to the right. A ribbon runs behind it: crisp where it is bare, out of
+# focus where the glass covers it. A second, thinner sheet crosses in front.
+# Curves are (x, y) points, in fractions of the screen.
+GLASS = [(-.1, .44), (.12, .635), (.34, .70), (.58, .585), (.80, .47), (1.1, .50)]
+INNER = [(-.1, .44), (.12, .625), (.34, .655), (.58, .495), (.80, .335), (1.1, .27)]
+RIBBON = [(-.1, .60), (.12, .80), (.34, .885), (.58, .80), (.80, .685), (1.1, .74)]
+RIBBON_TOP = [(-.1, .30), (.12, .47), (.34, .56), (.58, .49), (.80, .39), (1.1, .42)]
+FRONT = [(-.1, 1.30), (.25, 1.12), (.50, .955), (.72, .83), (.90, .795), (1.1, .85)]
 
 
-# Each sheet: upper edge, lower edge, how opaque it is.
-SHEETS = [
-    ([(-.1, .36), (.2, .30), (.5, .52), (.8, .40), (1.1, .02)],
-     [(-.1, .62), (.2, .66), (.5, .90), (.8, .74), (1.1, .30)], .80),
-    ([(-.1, .60), (.22, .44), (.48, .50), (.76, .62), (1.1, .34)],
-     [(-.1, .98), (.22, .80), (.48, .76), (.76, .88), (1.1, .66)], .74),
-    ([(-.1, .84), (.25, .74), (.52, .60), (.78, .66), (1.1, .56)],
-     [(-.1, 1.12), (.25, .98), (.52, .84), (.78, .84), (1.1, .84)], .82),
+def over(img, col, k):
+    return img * (1 - k[..., None]) + col * k[..., None]
+
+
+def spot(cx, cy, rx, ry, turn=0.0):
+    """A soft pool of light: an ellipse with no visible edge."""
+    c, s = np.cos(turn), np.sin(turn)
+    dx, dy = (X - cx), (Y - cy) * H / W
+    u, v = dx * c + dy * s, -dx * s + dy * c
+    return np.exp(-((u / rx) ** 2 + (v / ry) ** 2))
+
+
+# Winarchy's mark on its 52-unit grid (plugins/winarchy.taskbar/start-*.svg).
+MARK = [
+    [(24, 0), (24, 14), (14, 14), (14, 24), (0, 24), (0, 0)],
+    [(5, 5), (5, 19), (9, 19), (9, 9), (19, 9), (19, 5)],
+    [(38, 24), (38, 14), (34, 14), (34, 9), (43, 9), (43, 24), (47, 24), (47, 5), (28, 5), (28, 0), (52, 0), (52, 24)],
+    [(0, 52), (0, 28), (14, 28), (14, 38), (24, 38), (24, 52)],
+    [(9, 43), (9, 33), (5, 33), (5, 47), (19, 47), (19, 43)],
+    [(28, 43), (28, 38), (38, 38), (38, 28), (43, 28), (43, 43)],
+    [(32, 52), (32, 47), (47, 47), (47, 28), (52, 28), (52, 52)],
 ]
+HOLES = (1, 4)  # these two are cut out of the block before them
+
+
+def mark(cx, cy, size, turn, blur):
+    """The mark as a 0..1 mask: tilted, bent like the glass, out of focus."""
+    n, pad = 20, 16                                # pixels per unit, margin in units
+    im = Image.new("L", ((52 + 2 * pad) * n,) * 2)
+    d = ImageDraw.Draw(im)
+    for i, poly in enumerate(MARK):
+        d.polygon([((x + pad) * n, (y + pad) * n) for x, y in poly], fill=0 if i in HOLES else 255)
+    m = np.asarray(im.filter(ImageFilter.GaussianBlur(blur * n)), np.float32) / 255
+    dx, dy = (X - cx) * W / H, Y - cy
+    dy = dy + .22 * dx * dx - .05 * dx             # the sheet's own curve
+    c, s = np.cos(turn), np.sin(turn)
+    u, v = (dx * c + dy * s) / size, (-dx * s + dy * c) / size
+    u = u * (1 + .22 * v)                          # leaning away at the top
+    a, b = ((u + .5) * 52 + pad) * n, ((v + .5) * 52 + pad) * n
+    size_px = m.shape[0]
+    ok = (a > 0) & (b > 0) & (a < size_px - 1) & (b < size_px - 1)
+    ai, bi = np.clip(a, 0, size_px - 1).astype(int), np.clip(b, 0, size_px - 1).astype(int)
+    return m[bi, ai] * ok
 
 
 def render(p):
     rng = np.random.default_rng(11)
-    img = ramp(p["bg"], np.clip(.55 * X + .45 * Y, 0, 1))
-    glow = np.exp(-(((X - .72) / .42) ** 2 + ((Y - .16) / .38) ** 2))[..., None]
-    img = img * (1 - glow * .55) + rgb(p["glow"]) * glow * .55
     px = 1 / H
-    for (up, lo, alpha), cols in zip(SHEETS, p["sheets"]):
-        a, b = curve(up), curve(lo)
-        t = (Y - a) / (b - a)                                  # 0 top edge, 1 bottom edge
-        slope = np.sqrt(1 + (np.gradient(a[0]) * H) ** 2)[None, :]
-        inside = smooth(-px, px, (Y - a) / slope) * smooth(-px, px, (b - Y) / slope)
-        drop = int(H * .022)
-        shadow = np.pad(blur(inside, .018), ((drop, 0), (0, 0)))[:H] * (1 - inside) * p["shadow"]
-        img = img * (1 - shadow[..., None])
-        # the sheet's colour runs along it, and it curls toward the light at the top
-        along = np.clip(X * .8 + .2 * t + .10 * np.sin(X * 7 + t * 2.2), 0, 1)
-        col = ramp(cols, along)
-        light = rgb(p["rim"])
-        sheen = (smooth(.55, 0, t) ** 2 * .42 + .16 * np.exp(-((t - .66 - .12 * np.sin(X * 5)) / .10) ** 2))
-        col = col * (1 - sheen[..., None]) + light * sheen[..., None]
-        col = col * (1 - (.32 * smooth(.62, 1, t) * p["fold"])[..., None])
-        # edges of thick glass: a bright line above, a thin one below
-        d1, d2 = (Y - a) / slope, (b - Y) / slope
-        rim = np.exp(-(d1 / .0022) ** 2) * (.45 + .5 * np.sin(X * 4 + .6) ** 2) + .45 * np.exp(-(d1 / .012) ** 2)
-        rim = np.clip(rim + .5 * np.exp(-(d2 / .0016) ** 2), 0, .95)
-        col = col * (1 - rim[..., None]) + light * rim[..., None]
-        k = (inside * np.clip(alpha + .2 * t, 0, .97))[..., None]
-        img = img * (1 - k) + col * k
-    img = img + rng.normal(0, 1.1 / 255, img.shape[:2]).astype(np.float32)[..., None]
+
+    def dist(points):
+        c = curve(points)
+        slope = np.sqrt(1 + (np.gradient(c[0]) * H) ** 2)[None, :]
+        return (c - Y) / slope                     # positive above the curve
+
+    glass, inner = dist(GLASS), dist(INNER)
+    bg = ramp(p["bg"], np.clip(.85 - .75 * X + .25 * Y, 0, 1))
+    bg = over(bg, rgb(p["bg_glow"]), .55 * spot(.04, .98, .42, .30))
+
+    def ribbons(img, soft):
+        """The ribbon, with edges `soft` screen heights wide."""
+        low, top = dist(RIBBON), dist(RIBBON_TOP)
+        t = np.clip(low / np.maximum(low - top, 1e-3), 0, 1)
+        col = ramp(p["ribbon"], np.clip(1.02 - X * .95 - .10 * t, 0, 1))
+        # it twists away from the light around the left third
+        turn = np.exp(-((X - .30 - .16 * t) / .15) ** 2) * smooth(.0, .75, t)
+        col = over(col, rgb(p["turn"]), .75 * turn)
+        return over(img, col, smooth(-soft, soft, low) * smooth(soft, -soft, top))
+
+    bare = ribbons(bg, 1.6 * px)
+    # Through the glass everything softens, the more the further from its edge.
+    near, far = ribbons(bg, .014), ribbons(bg, .055)
+    seen = over(near, far, smooth(.0, .16, glass))
+
+    col = ramp(p["glass"], np.clip(.62 * (1 - X) + .55 * Y, 0, 1))
+    for (cx, cy, rx, ry, turn, k), c in zip(POOLS, p["pools"]):
+        col = over(col, rgb(c), k * spot(cx, cy, rx, ry, turn))
+    sheet = over(seen, col, np.full_like(X, 1.0) * p["tint"])
+    # The mark, sharper toward the sheet's edge and softer up into the light.
+    where = (.50, .205, .84, -.30)
+    k = np.clip(mark(*where, .40) + (mark(*where, 1.3) - mark(*where, .40)) * smooth(.42, -.05, Y), 0, 1)
+    lit = ramp(p["mark"], np.clip(.15 + .9 * (Y * 1.1 + (X - .47) * .8), 0, 1))
+    fade = .50 + .50 * smooth(-.10, .55, Y + .35 * (X - .5))
+    sheet = over(sheet, lit, k * fade * p["mark_k"])
+    img = over(bare, sheet, smooth(-1.2 * px, 1.2 * px, glass))
+
+    # The fold: the sheet turned over, brightest along the crease.
+    fold = smooth(-1.2 * px, 1.2 * px, glass) * smooth(1.5 * px, -1.5 * px, inner)
+    f = np.clip(glass / np.maximum(glass - inner, 1e-3), 0, 1)
+    img = over(img, rgb(p["edge"]), fold * p["fold"] * (.12 + .88 * f ** 1.6) * smooth(.12, .80, X))
+    run = .25 + .75 * np.exp(-((X - .42) / .22) ** 2)
+    img = over(img, rgb(p["edge"]), .85 * run * np.exp(-(glass / (1.2 * px)) ** 2))
+    img = over(img, rgb(p["edge"]), .70 * smooth(.25, .75, X) * np.exp(-(inner / (1.2 * px)) ** 2))
+
+    # The thin sheet in front, clearest at its edge.
+    front = -dist(FRONT)
+    k = smooth(-1.2 * px, 1.2 * px, front)
+    img = over(img, rgb(p["front"]), k * p["front_k"] * (1 - .75 * smooth(0, .30, front)))
+    img = over(img, rgb(p["edge"]), .55 * np.exp(-((X - .70) / .24) ** 2) * np.exp(-(front / (1.1 * px)) ** 2))
+
+    img = img + rng.normal(0, .8 / 255, img.shape[:2]).astype(np.float32)[..., None]
     return Image.fromarray(np.clip(img * 255 + .5, 0, 255).astype(np.uint8))
 
 
+# centre x, y, radius along and across, turn, strength
+POOLS = [
+    (.99, .00, .36, .17, -.45, .75),
+    (.58, .22, .42, .09, -.50, .50),
+    (.14, .12, .36, .11, .40, .55),
+    (.36, .52, .30, .08, -.15, .40),
+    (.34, .00, .30, .07, .25, .45),
+]
+
 PALETTES = {
     "winarchy-11-dark": dict(
-        bg=("#0B1830", "#0D2144", "#123A70"), glow="#1D5BA8", rim="#BFE4FF", shadow=.55, fold=1.0,
-        sheets=(("#3FA2FF", "#2F6BFF", "#1D49D8", "#4C8DF5"),
-                ("#1B55E8", "#3E8BFF", "#6FB4FF", "#2E63EE"),
-                ("#25C0FF", "#1F7CFF", "#1A3FD6", "#2454E8"))),
+        bg=("#0B1A35", "#0E2140", "#143763", "#1C4B8A"), bg_glow="#1F5597",
+        ribbon=("#45B4FF", "#2F74FA", "#2553E2", "#2148D0", "#2F6BF5"), turn="#141F7E",
+        glass=("#4FA0FF", "#3F86FB", "#4C8AF2", "#5F9BFA"), tint=.74,
+        pools=("#8FBEFF", "#3F7DE8", "#86AEFB", "#6BA8FF", "#3C78E0"), edge="#D6E6FF", fold=.50,
+        mark=("#A9CBFF", "#8DB8FF", "#B7D6FF"), mark_k=.50,
+        front="#5B9BFF", front_k=.34),
     "winarchy-11-light": dict(
-        bg=("#B9D3FF", "#A9CBFF", "#C4EAFF"), glow="#E4F6FF", rim="#FFFFFF", shadow=.20, fold=.55,
-        sheets=(("#A6E4FF", "#8FB6FF", "#A9BCFF", "#C3E6FF"),
-                ("#7FB4FF", "#A9CCFF", "#C9E4FF", "#8AB4FF"),
-                ("#22C7FF", "#1E9BFF", "#1F6BF2", "#5FA6FF"))),
+        bg=("#7FAAFF", "#8DB6FF", "#A2D0FF", "#B0E4FF"), bg_glow="#BDEBFF",
+        ribbon=("#1CC6FF", "#0C94FF", "#0878F2", "#0B62E6", "#2A84FA"), turn="#0A3CBE",
+        glass=("#A6E2FF", "#9EC8FF", "#AEC6FF", "#C2DEFF"), tint=.62,
+        pools=("#E6FFFF", "#9CBEFF", "#CCDDFF", "#C0E6FF", "#A4BEFF"), edge="#F6FDFF", fold=.62,
+        mark=("#E9F8FF", "#DCEBFF", "#F2FCFF"), mark_k=.66,
+        front="#D2F0FF", front_k=.46),
 }
 
 if __name__ == "__main__":
