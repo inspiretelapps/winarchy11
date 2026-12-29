@@ -9,6 +9,7 @@
 #   - Set as desktop background in a picture's right-click menu
 #   - Recent files and Recent locations right below Gallery
 #   - This PC's drives with Windows' colour pictures and blue bar
+#   - pictures, videos and other files found by search have a preview
 #
 #   tools/build-openxplorer.sh [checkout-dir]   (default ~/Apps/openxplorer)
 #

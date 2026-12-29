@@ -1,7 +1,7 @@
-From c7a4b0dd89050bb8a0f8acdd8e61444512f8a3bd Mon Sep 17 00:00:00 2001
+From d835d584d63a8b1880278fa18ce7a4a5751a911b Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:29:49 +0200
-Subject: [PATCH 1/7] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
+Subject: [PATCH 1/8] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
  caption layout
 
 ---
@@ -31,10 +31,10 @@ index 66707a26..d943f037 100644
 2.98.0
 
 
-From add0d0d08bcd54c229890751da68cef95f8be7d9 Mon Sep 17 00:00:00 2001
+From 53ed828ba4f4dacbcb97aabe756e55a6a041f31b Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:53:41 +0200
-Subject: [PATCH 2/7] Local: open the app's own pages (ox:pc, trash:///) from
+Subject: [PATCH 2/8] Local: open the app's own pages (ox:pc, trash:///) from
  the command line
 
 ---
@@ -76,10 +76,10 @@ index b40f4628..8ab9fc8e 100644
 2.98.0
 
 
-From f2585554632264b11e3ab11a7cdbfef5159bc4c9 Mon Sep 17 00:00:00 2001
+From 85ccc9d9f97db4a3017a293b3627d875d8e7bff1 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:59:46 +0200
-Subject: [PATCH 3/7] Local: accept the app's own pages in the launching
+Subject: [PATCH 3/8] Local: accept the app's own pages in the launching
  process's check too
 
 ---
@@ -111,10 +111,10 @@ index d943f037..a4c3573a 100644
 2.98.0
 
 
-From 47f0ed49d2112aaefa7e7f1b81b916bf112a70f8 Mon Sep 17 00:00:00 2001
+From 272e6ed40d1c6783b81221ee9a3a9d476aff8317 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 21:18:57 +0200
-Subject: [PATCH 4/7] Local: Set as desktop background in a picture's
+Subject: [PATCH 4/8] Local: Set as desktop background in a picture's
  right-click menu
 
 Uses Omarchy's omarchy-theme-bg-set where it is installed, for the command
@@ -216,10 +216,10 @@ index d556d543..9490c51a 100644
 2.98.0
 
 
-From ae9e6b7c75c2f6c603ef6d83bec93ba1b1d8b7cc Mon Sep 17 00:00:00 2001
+From a9fd1bc18511dbb00f48b2a8407ac82afc1cc3e8 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
-Subject: [PATCH 5/7] Local: the Minimize button uses Winarchy's own minimize
+Subject: [PATCH 5/8] Local: the Minimize button uses Winarchy's own minimize
 
 ---
  .../ox-app/src/window/caption_buttons.rs      | 23 +++++++++++++++++--
@@ -280,10 +280,10 @@ index 7e1c913b..b0b7ca33 100644
 2.98.0
 
 
-From 84f8511018824f8771d98eb477663faf5b7e12f4 Mon Sep 17 00:00:00 2001
+From 66e3a2fff02e33ba772523f8f4730fabf02eec03 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
-Subject: [PATCH 6/7] Local: Recent files and Recent locations right below
+Subject: [PATCH 6/8] Local: Recent files and Recent locations right below
  Gallery
 
 ---
@@ -354,10 +354,10 @@ index d8f7f6b7..de8d98b4 100644
 2.98.0
 
 
-From 9414fdbeb91bc361139b10a0cd657084c3280d66 Mon Sep 17 00:00:00 2001
+From 0f6d13ed11963f8b9932fa7afe9f0c847e2372b4 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
-Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
+Subject: [PATCH 7/8] Local: This PC's drives with Windows' colour pictures and
  blue bar
 
 ---
@@ -691,6 +691,86 @@ index c7bf1f0f..b68581e8 100644
  /// Whether a tile in `shape` shows a note such as "Click to connect"
  /// under its name: Small icons, List and Details show the name alone.
  fn shows_notes(shape: Shape) -> bool {
+-- 
+2.98.0
+
+
+From 9cff8e6ef2e2149d2bd277562c824683808fbd2f Mon Sep 17 00:00:00 2001
+From: Winarchy <winarchy@localhost>
+Date: Tue, 29 Dec 2026 13:10:53 +0200
+Subject: [PATCH 8/8] Local: files found by search have the type their name
+ gives, so they preview
+
+---
+ native/crates/ox-core/src/search/hit.rs | 42 ++++++++++++++++++++++---
+ 1 file changed, 38 insertions(+), 4 deletions(-)
+
+diff --git a/native/crates/ox-core/src/search/hit.rs b/native/crates/ox-core/src/search/hit.rs
+index c7d7021a..3e98edf3 100644
+--- a/native/crates/ox-core/src/search/hit.rs
++++ b/native/crates/ox-core/src/search/hit.rs
+@@ -15,10 +15,16 @@ impl SearchHit {
+     ///
+     /// The cache stores only real, non-virtual items and never follows
+     /// links (SRCH-031), so a hit can be operated on like any listed item.
+-    /// What the cache does not store, the content type, access flags and
+-    /// icon, is left unknown, as for a backend that does not report them;
+-    /// the views then pick the icon by name.
++    /// The cache does not store the content type, so a file's is the one
++    /// its name gives, as for a ZIP's members: without one, its preview and
++    /// thumbnail would have nothing to go by. A name that gives none leaves
++    /// it unknown, as are the access flags and icon, which the cache does
++    /// not store either; the views then pick the icon by name.
+     pub fn into_entry(self) -> Entry {
++        let content_type = (!self.is_dir)
++            .then(|| gio::content_type_guess(Some(self.name.as_str()), None).0)
++            .filter(|guessed| !gio::content_type_is_unknown(guessed))
++            .map(String::from);
+         let mut entry = Entry {
+             uri: self.uri,
+             name: self.name,
+@@ -29,7 +35,7 @@ impl SearchHit {
+             target_uri: None,
+             size: self.size,
+             type_label: self.type_label,
+-            content_type: None,
++            content_type,
+             modified: self.modified.and_then(|seconds| i64::try_from(seconds).ok()),
+             is_hidden: self.is_hidden,
+             is_symlink: false,
+@@ -78,4 +84,32 @@ mod tests {
+         assert!(!entry.is_virtual);
+         assert_eq!(entry.navigation_uri(), hit.uri);
+     }
++
++    /// A found file has the type its name gives, which its preview and
++    /// thumbnail go by; a folder, or a name that gives none, has none.
++    #[test]
++    fn a_found_file_has_the_type_its_name_gives() {
++        let share = ScannedShare::new();
++        share.store(&[
++            listed_folder(SHARE, "found.svg"),
++            listed_file(SHARE, "found logo.svg"),
++            listed_file(SHARE, "found.unheardof"),
++        ]);
++
++        let mut types: Vec<_> = search(&share.index, "found")
++            .into_iter()
++            .map(|hit| hit.into_entry())
++            .map(|entry| (entry.name, entry.content_type))
++            .collect();
++        types.sort();
++
++        assert_eq!(
++            types,
++            [
++                ("found logo.svg".to_owned(), Some("image/svg+xml".to_owned())),
++                ("found.svg".to_owned(), None),
++                ("found.unheardof".to_owned(), None),
++            ]
++        );
++    }
+ }
 -- 
 2.98.0
 
