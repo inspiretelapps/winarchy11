@@ -36,7 +36,7 @@ fi
 # The epoch makes this build newer than any AUR one, so a system update
 # (yay -Sua) cannot replace it with upstream's and lose the patch.
 git fetch -q origin &&
-  git checkout -q --detach 54973ef02a40e2c087a3e53212963752a7cc9c02 &&
+  git checkout -q --detach 1637b3b37a3267c958b9e07d3e5aef185d10916f &&
   git -c user.name=Winarchy -c user.email=winarchy@localhost am -q "$REPO/patches/openxplorer-winarchy.patch" &&
   git branch -f winarchy-local &&
   python3 "$SRC/native/tools/source_archive.py" --output-directory "$BUILD" &&

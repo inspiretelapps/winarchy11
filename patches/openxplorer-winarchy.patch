@@ -1,4 +1,4 @@
-From 75d0df7a683254c434b55674360dca16f694b818 Mon Sep 17 00:00:00 2001
+From c7a4b0dd89050bb8a0f8acdd8e61444512f8a3bd Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:29:49 +0200
 Subject: [PATCH 1/7] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
@@ -9,10 +9,10 @@ Subject: [PATCH 1/7] Local: OPENXPLORER_DECORATION_LAYOUT overrides the
  1 file changed, 8 insertions(+)
 
 diff --git a/native/crates/ox-app/src/application.rs b/native/crates/ox-app/src/application.rs
-index 87e59e13..d7dc5275 100644
+index 66707a26..d943f037 100644
 --- a/native/crates/ox-app/src/application.rs
 +++ b/native/crates/ox-app/src/application.rs
-@@ -190,6 +190,14 @@ mod imp {
+@@ -191,6 +191,14 @@ mod imp {
              }
              crate::startup_trace::mark("startup");
              self.parent_startup();
@@ -28,10 +28,10 @@ index 87e59e13..d7dc5275 100644
              if let Some(state) = AppState::new(app.upcast_ref(), Settings::open_default()) {
                  self.state.set(state).expect("GTK starts an application once");
 -- 
-2.56.1
+2.98.0
 
 
-From ce179528fd944b3859ddb9adcbd36e32c31202fa Mon Sep 17 00:00:00 2001
+From add0d0d08bcd54c229890751da68cef95f8be7d9 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:53:41 +0200
 Subject: [PATCH 2/7] Local: open the app's own pages (ox:pc, trash:///) from
@@ -73,10 +73,10 @@ index b40f4628..8ab9fc8e 100644
          Self::from_options(|option| options.contains(option.name()), locations)
      }
 -- 
-2.56.1
+2.98.0
 
 
-From 538870e50647c987e5d3613ab9fbe258c56bbe16 Mon Sep 17 00:00:00 2001
+From f2585554632264b11e3ab11a7cdbfef5159bc4c9 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 13:59:46 +0200
 Subject: [PATCH 3/7] Local: accept the app's own pages in the launching
@@ -87,10 +87,10 @@ Subject: [PATCH 3/7] Local: accept the app's own pages in the launching
  1 file changed, 8 insertions(+), 2 deletions(-)
 
 diff --git a/native/crates/ox-app/src/application.rs b/native/crates/ox-app/src/application.rs
-index d7dc5275..d96bf84d 100644
+index d943f037..a4c3573a 100644
 --- a/native/crates/ox-app/src/application.rs
 +++ b/native/crates/ox-app/src/application.rs
-@@ -478,8 +478,14 @@ fn check_command_line(arguments: &[String]) -> Result<(), CommandLineError> {
+@@ -481,8 +481,14 @@ fn check_command_line(arguments: &[String]) -> Result<(), CommandLineError> {
      let resolved = parsed
          .locations
          .iter()
@@ -108,10 +108,10 @@ index d7dc5275..d96bf84d 100644
      CommandRequest::from_options(has_option, resolved).map(drop)
  }
 -- 
-2.56.1
+2.98.0
 
 
-From 28c268ce5a756e65dc8aa8aa1d9b5f3fb7dcbb51 Mon Sep 17 00:00:00 2001
+From 47f0ed49d2112aaefa7e7f1b81b916bf112a70f8 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Fri, 18 Dec 2026 21:18:57 +0200
 Subject: [PATCH 4/7] Local: Set as desktop background in a picture's
@@ -125,7 +125,7 @@ bar's Set as background too: Hyprland has no Wallpaper portal.
  2 files changed, 52 insertions(+)
 
 diff --git a/native/crates/ox-app/src/window/context_menu.rs b/native/crates/ox-app/src/window/context_menu.rs
-index ceb7c9ef..15abec89 100644
+index e32052be..e89205f6 100644
 --- a/native/crates/ox-app/src/window/context_menu.rs
 +++ b/native/crates/ox-app/src/window/context_menu.rs
 @@ -223,6 +223,22 @@ impl BrowserWindow {
@@ -152,10 +152,10 @@ index ceb7c9ef..15abec89 100644
          // Service actions run programs on files: the Recycle Bin's items
          // and those inside a ZIP (ARC-026) are not files they can open.
 diff --git a/native/crates/ox-app/src/window/gallery.rs b/native/crates/ox-app/src/window/gallery.rs
-index fcc689a9..90e8c783 100644
+index d556d543..9490c51a 100644
 --- a/native/crates/ox-app/src/window/gallery.rs
 +++ b/native/crates/ox-app/src/window/gallery.rs
-@@ -40,6 +40,12 @@ use crate::settings_store::Change;
+@@ -41,6 +41,12 @@ use crate::settings_store::Change;
  /// The Collection choice that shows every folder of the collection.
  const ALL_FOLDERS: &str = "all";
  
@@ -168,8 +168,8 @@ index fcc689a9..90e8c783 100644
  /// Gallery's sort: the date taken, newest first.
  const GALLERY_SORT: SortState = SortState {
      by: SortBy::Role(SortRole::Taken),
-@@ -234,6 +240,15 @@ impl BrowserWindow {
-         }
+@@ -230,6 +236,15 @@ impl BrowserWindow {
+         })
      }
  
 +    /// Winarchy (local patch): whether a picture's right-click menu offers
@@ -184,7 +184,7 @@ index fcc689a9..90e8c783 100644
      /// Set as background: hands the one selected picture to the desktop's
      /// Wallpaper portal, which shows its preview and asks the user; a
      /// failure says why.
-@@ -242,6 +257,27 @@ impl BrowserWindow {
+@@ -238,6 +253,27 @@ impl BrowserWindow {
          let [path] = pictures.as_slice() else {
              return;
          };
@@ -213,10 +213,10 @@ index fcc689a9..90e8c783 100644
              self.show_result_dialog(
                  &ox_core::i18n::gettext("Set as background"),
 -- 
-2.56.1
+2.98.0
 
 
-From 9cb58cf4c1b5ac43cd0bbdd67fdb963406464f09 Mon Sep 17 00:00:00 2001
+From ae9e6b7c75c2f6c603ef6d83bec93ba1b1d8b7cc Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
 Subject: [PATCH 5/7] Local: the Minimize button uses Winarchy's own minimize
@@ -277,10 +277,10 @@ index 7e1c913b..b0b7ca33 100644
      button
  }
 -- 
-2.56.1
+2.98.0
 
 
-From 0e6e7eabed5ec2d3a7473aa950fc800206b5c507 Mon Sep 17 00:00:00 2001
+From 84f8511018824f8771d98eb477663faf5b7e12f4 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
 Subject: [PATCH 6/7] Local: Recent files and Recent locations right below
@@ -292,10 +292,10 @@ Subject: [PATCH 6/7] Local: Recent files and Recent locations right below
  2 files changed, 16 insertions(+), 5 deletions(-)
 
 diff --git a/native/crates/ox-app/src/window/environment.rs b/native/crates/ox-app/src/window/environment.rs
-index e7b9ce20..bf819d55 100644
+index de31c087..a8fd1216 100644
 --- a/native/crates/ox-app/src/window/environment.rs
 +++ b/native/crates/ox-app/src/window/environment.rs
-@@ -258,12 +258,22 @@ impl BrowserWindow {
+@@ -259,12 +259,22 @@ impl BrowserWindow {
              let remembers = self.context().recent_policy().remember;
              let shows_recent_files = preferences.recent_files_in_navigation_pane;
              let fixed = sidebar::recent_and_bin_entries(self.imp().trash_items.get());
@@ -351,10 +351,10 @@ index d8f7f6b7..de8d98b4 100644
              Art::Glyph(Icon::Clock),
              RECENT_LOCATIONS_URI,
 -- 
-2.56.1
+2.98.0
 
 
-From 0a9bc071e0ebe970ef4bf5c78a82b1408ab55278 Mon Sep 17 00:00:00 2001
+From 9414fdbeb91bc361139b10a0cd657084c3280d66 Mon Sep 17 00:00:00 2001
 From: Winarchy <winarchy@localhost>
 Date: Mon, 21 Dec 2026 21:00:43 +0200
 Subject: [PATCH 7/7] Local: This PC's drives with Windows' colour pictures and
@@ -692,5 +692,5 @@ index c7bf1f0f..b68581e8 100644
  /// under its name: Small icons, List and Details show the name alone.
  fn shows_notes(shape: Shape) -> bool {
 -- 
-2.56.1
+2.98.0
 
