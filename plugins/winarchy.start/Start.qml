@@ -49,7 +49,7 @@ Item {
     root.openedToSearch = mode === "search"
     root.page = mode === "search" ? "search" : "start"
     root.openedAt = Date.now()
-    recent.reload()
+    if (!recent.running) recent.running = true
     startContent.reset()
     root.opened = true
     Qt.callLater(function() { startContent.focusSearch() })
@@ -138,13 +138,16 @@ Item {
   // From the freedesktop recent-files list every GTK/Qt app writes to.
   property var recentFiles: []
 
-  FileView {
+  // The end of it, where new files are added: it can grow without limit.
+  Bounded {
     id: recent
-    path: root.home + "/.local/share/recently-used.xbel"
-    printErrors: false
+    maxBytes: 2097152
+    seconds: 3
+    argv: ["--tail", root.home + "/.local/share/recently-used.xbel"]
+    running: true
     // The menu stays loaded between openings: only redraw a list that changed.
-    onLoaded: {
-      var files = root.parseRecent(text())
+    onOutput: function(text) {
+      var files = root.parseRecent(text)
       if (JSON.stringify(files) !== JSON.stringify(root.recentFiles)) root.recentFiles = files
     }
   }
@@ -152,16 +155,21 @@ Item {
   function parseRecent(xml) {
     var out = []
     var seen = {}
-    var re = /<bookmark\s+href="([^"]+)"[^>]*?modified="([^"]+)"[\s\S]*?<\/bookmark>/g
-    var m
-    while ((m = re.exec(xml)) !== null) {
-      var href = m[1]
+    var entries = xml.split("</bookmark>").slice(-20000)
+    for (var i = 0; i < entries.length; i++) {
+      var start = entries[i].lastIndexOf("<bookmark ")
+      if (start < 0 || entries[i].length - start > 65536) continue
+      var entry = entries[i].slice(start)
+      var tag = entry.slice(0, entry.indexOf(">") + 1)
+      var href = (/\shref="([^"]+)"/.exec(tag) || [])[1] || ""
       if (href.indexOf("file://") !== 0) continue
-      var path = root.unescapeXml(decodeURIComponent(root.unescapeXml(href.slice(7))))
+      var path
+      try { path = root.unescapeXml(decodeURIComponent(root.unescapeXml(href.slice(7)))) } catch (e) { continue }
       if (path.indexOf("/.cache/") >= 0 || seen[path]) continue
       seen[path] = true
-      var mime = (/mime-type\s+type="([^"]+)"/.exec(m[0]) || [])[1] || ""
-      out.push({ path: path, name: path.slice(path.lastIndexOf("/") + 1), modified: Date.parse(m[2]) || 0, mime: mime })
+      var modified = (/\smodified="([^"]+)"/.exec(tag) || [])[1] || ""
+      var mime = (/mime-type\s+type="([^"]+)"/.exec(entry) || [])[1] || ""
+      out.push({ path: path, name: path.slice(path.lastIndexOf("/") + 1), modified: Date.parse(modified) || 0, mime: mime })
     }
     out.sort(function(a, b) { return b.modified - a.modified })
     return out.slice(0, 12)
@@ -213,19 +221,23 @@ Item {
     onTriggered: {
       filesProc.running = false
       foldersProc.running = false
-      filesProc.command = ["timeout", "-k", "1", "5", "fd", "--type", "f", "--fixed-strings", "--ignore-case", "--max-results", "30", "--max-depth", "7", "--absolute-path", "--", root.query.trim(), root.home]
-      foldersProc.command = ["timeout", "-k", "1", "5", "fd", "--type", "d", "--fixed-strings", "--ignore-case", "--max-results", "12", "--max-depth", "6", "--absolute-path", "--", root.query.trim(), root.home]
+      filesProc.argv = ["fd", "--type", "f", "--fixed-strings", "--ignore-case", "--max-results", "30", "--max-depth", "7", "--absolute-path", "--", root.query.trim(), root.home]
+      foldersProc.argv = ["fd", "--type", "d", "--fixed-strings", "--ignore-case", "--max-results", "12", "--max-depth", "6", "--absolute-path", "--", root.query.trim(), root.home]
       filesProc.running = true
       foldersProc.running = true
     }
   }
-  Process {
+  Bounded {
     id: filesProc
-    stdout: StdioCollector { onStreamFinished: root.fileHits = root.splitPaths(text, false) }
+    maxBytes: 262144
+    seconds: 5
+    onOutput: function(text) { root.fileHits = root.splitPaths(text, false) }
   }
-  Process {
+  Bounded {
     id: foldersProc
-    stdout: StdioCollector { onStreamFinished: root.folderHits = root.splitPaths(text, true) }
+    maxBytes: 262144
+    seconds: 5
+    onOutput: function(text) { root.folderHits = root.splitPaths(text, true) }
   }
   function splitPaths(text, folders) {
     return String(text).split("\n").filter(function(l) { return l.length > 0 }).map(function(p) {

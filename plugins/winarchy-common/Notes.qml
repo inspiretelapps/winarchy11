@@ -79,20 +79,31 @@ QtObject {
     save()
   }
 
-  property FileView liveView: FileView {
-    path: notes.storeDir + "/live.json"
-    watchChanges: true
-    printErrors: false
-    onLoaded: notes.live = notes.parse(text())
-    onFileChanged: reload()
+  // Watched here, read within limits. A change during a read is read after it.
+  component Store: QtObject {
+    id: store
+    required property string path
+    property bool again: false
+    signal content(string text)
+    function read() { if (reader.running) again = true; else reader.running = true }
+    property FileView watcher: FileView {
+      path: store.path
+      preload: false
+      watchChanges: true
+      printErrors: false
+      onFileChanged: store.read()
+    }
+    property Bounded reader: Bounded {
+      maxBytes: 4194304
+      seconds: 5
+      running: true
+      argv: ["cat", "--", store.path]
+      onOutput: function(text) { store.content(text) }
+      onExited: if (store.again) { store.again = false; Qt.callLater(store.read) }
+    }
   }
-  property FileView historyView: FileView {
-    path: notes.storeDir + "/history.json"
-    watchChanges: true
-    printErrors: false
-    onLoaded: notes.history = notes.parse(text())
-    onFileChanged: reload()
-  }
+  property Store liveStore: Store { path: notes.storeDir + "/live.json"; onContent: function(text) { notes.live = notes.parse(text) } }
+  property Store historyStore: Store { path: notes.storeDir + "/history.json"; onContent: function(text) { notes.history = notes.parse(text) } }
   property FileView stateView: FileView {
     path: notes.stateFile
     printErrors: false

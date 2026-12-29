@@ -91,14 +91,12 @@ Rectangle {
     info = next
   }
 
-  Process {
+  Bounded {
     id: probe
     running: true
-    command: ["omarchy-network-status", "--verbose"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: stats.update(text)
-    }
+    argv: ["omarchy-network-status", "--verbose"]
+    seconds: 15
+    onOutput: function(text) { stats.update(text) }
   }
   Timer {
     interval: 1500

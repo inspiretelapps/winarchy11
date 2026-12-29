@@ -23,15 +23,13 @@ QtObject {
   property string terminalIcon: ""
   readonly property var _browserIcons: ({ "chrome": "google-chrome", "chromium": "chromium", "firefox": "firefox",
                                           "brave": "brave-browser", "zen": "zen-browser", "vivaldi": "vivaldi", "edge": "microsoft-edge" })
-  property Process _defaults: Process {
+  property Process _defaults: Bounded {
     running: true
-    command: ["sh", "-c", "omarchy-default-browser 2>/dev/null; echo; omarchy-default-terminal 2>/dev/null"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var lines = String(text).split("\n").map(function(l) { return l.trim() }).filter(function(l) { return l })
-        if (lines[0]) win.browserIcon = win._browserIcons[lines[0]] || lines[0]
-        if (lines[1]) win.terminalIcon = lines[1]
-      }
+    argv: ["sh", "-c", "omarchy-default-browser 2>/dev/null; echo; omarchy-default-terminal 2>/dev/null"]
+    onOutput: function(text) {
+      var lines = String(text).split("\n").map(function(l) { return l.trim() }).filter(function(l) { return l })
+      if (lines[0]) win.browserIcon = win._browserIcons[lines[0]] || lines[0]
+      if (lines[1]) win.terminalIcon = lines[1]
     }
   }
 
@@ -40,9 +38,9 @@ QtObject {
   // else, for an app whose icon Omarchy redraws in the theme's accent, the
   // app's own in full colour. Listed once; a later line wins.
   property var ownIcons: ({})
-  property Process _icons: Process {
+  property Process _icons: Bounded {
     running: true
-    command: ["sh", "-c", "drawn=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/icons\"\n"
+    argv: ["sh", "-c", "drawn=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/icons\"\n"
       + "for f in \"$drawn\"/*.svg; do n=${f##*/}; n=${n%.svg}\n"
       + "  for d in scalable 512x512 256x256 128x128; do for e in svg png; do\n"
       + "    p=/usr/share/icons/hicolor/$d/apps/$n.$e; [ -f \"$p\" ] && { echo \"$p\"; continue 3; }\n"
@@ -50,15 +48,14 @@ QtObject {
       + "  p=/usr/share/pixmaps/$n.png; [ -f \"$p\" ] && echo \"$p\"\n"
       + "done\n"
       + "for p in /usr/share/icons/Win11/apps/scalable/*.svg \"${XDG_CONFIG_HOME:-$HOME/.config}\"/winarchy/icons/*.png \"${XDG_CONFIG_HOME:-$HOME/.config}\"/winarchy/icons/*.svg; do echo \"$p\"; done"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var set = {}
-        String(text).split("\n").forEach(function(p) {
-          var name = p.slice(p.lastIndexOf("/") + 1).replace(/\.(svg|png)$/, "")
-          if (name && name !== "*") set[name] = "file://" + p
-        })
-        win.ownIcons = set
-      }
+    maxBytes: 1048576
+    onOutput: function(text) {
+      var set = {}
+      String(text).split("\n").forEach(function(p) {
+        var name = p.slice(p.lastIndexOf("/") + 1).replace(/\.(svg|png)$/, "")
+        if (name && name !== "*") set[name] = "file://" + p
+      })
+      win.ownIcons = set
     }
   }
   readonly property var iconAliases: ({

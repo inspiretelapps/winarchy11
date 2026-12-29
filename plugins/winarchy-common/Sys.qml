@@ -198,86 +198,74 @@ QtObject {
 
   property Timer settle: Timer { interval: 800; onTriggered: sys.refresh() }
 
-  property Process rfkillProc: Process {
-    command: ["rfkill", "-J"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          var list = JSON.parse(text).rfkilldevices || []
-          var blocked = list.length > 0
-          for (var i = 0; i < list.length; i++) if (list[i].soft !== "blocked") blocked = false
-          sys.airplane = blocked
-        } catch (e) {}
-      }
+  property Process rfkillProc: Bounded {
+    argv: ["rfkill", "-J"]
+    onOutput: function(text) {
+      try {
+        var list = JSON.parse(text).rfkilldevices || []
+        var blocked = list.length > 0
+        for (var i = 0; i < list.length; i++) if (list[i].soft !== "blocked") blocked = false
+        sys.airplane = blocked
+      } catch (e) {}
     }
   }
-  property Process nightProc: Process {
-    command: ["hyprctl", "hyprsunset", "temperature"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var t = parseInt(String(text).trim(), 10)
-        sys.nightLight = isFinite(t) && t > 0 && t < 6000
-      }
+  property Process nightProc: Bounded {
+    argv: ["hyprctl", "hyprsunset", "temperature"]
+    onOutput: function(text) {
+      var t = parseInt(String(text).trim(), 10)
+      sys.nightLight = isFinite(t) && t > 0 && t < 6000
     }
   }
-  property Process dndProc: Process {
-    command: ["omarchy-shell", "notifications", "isDnd"]
-    stdout: StdioCollector { onStreamFinished: sys.dnd = String(text).trim() === "on" }
+  property Process dndProc: Bounded {
+    argv: ["omarchy-shell", "notifications", "isDnd"]
+    onOutput: function(text) { sys.dnd = String(text).trim() === "on" }
   }
-  property Process brightProc: Process {
-    command: ["brightnessctl", "-m", "-c", "backlight"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var parts = String(text).split("\n")[0].split(",")
-        var pct = parseInt(String(parts[3] || "").replace("%", ""), 10)
-        sys.brightness = isFinite(pct) ? pct / 100 : -1
-      }
+  property Process brightProc: Bounded {
+    argv: ["brightnessctl", "-m", "-c", "backlight"]
+    onOutput: function(text) {
+      var parts = String(text).split("\n")[0].split(",")
+      var pct = parseInt(String(parts[3] || "").replace("%", ""), 10)
+      sys.brightness = isFinite(pct) ? pct / 100 : -1
     }
   }
   property Process brightSet: Process {}
-  property Process batteryProc: Process {
-    command: ["omarchy-battery-status", "--shell"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var lines = String(text).split("\n")
-        var map = {}
-        for (var i = 0; i < lines.length; i++) {
-          var tab = lines[i].indexOf("\t")
-          if (tab > 0) map[lines[i].slice(0, tab)] = lines[i].slice(tab + 1).trim()
-        }
-        if (Object.keys(map).length === 0) return
-        if (map.rate !== undefined) sys.batteryRateText = map.rate
-        if (map.state !== undefined) sys.batteryStateText = map.state
-        sys.batteryTimeText = map.time || ""
-        sys.batterySizeText = map.size || ""
-        sys.batteryHealthText = map.health || ""
-        sys.batteryLimitState = map.limit_state || ""
-        sys.batteryThresholdText = map.threshold || ""
+  property Process batteryProc: Bounded {
+    argv: ["omarchy-battery-status", "--shell"]
+    onOutput: function(text) {
+      var lines = String(text).split("\n")
+      var map = {}
+      for (var i = 0; i < lines.length; i++) {
+        var tab = lines[i].indexOf("\t")
+        if (tab > 0) map[lines[i].slice(0, tab)] = lines[i].slice(tab + 1).trim()
       }
+      if (Object.keys(map).length === 0) return
+      if (map.rate !== undefined) sys.batteryRateText = map.rate
+      if (map.state !== undefined) sys.batteryStateText = map.state
+      sys.batteryTimeText = map.time || ""
+      sys.batterySizeText = map.size || ""
+      sys.batteryHealthText = map.health || ""
+      sys.batteryLimitState = map.limit_state || ""
+      sys.batteryThresholdText = map.threshold || ""
     }
   }
-  property Process profilesProc: Process {
-    command: ["omarchy-powerprofiles-list", "--active-state"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var lines = String(text).split("\n")
-        var list = []
-        var active = ""
-        for (var i = 0; i < lines.length; i++) {
-          var line = lines[i].trim()
-          if (!line) continue
-          var parts = line.split("\t")
-          var name = parts[0].trim()
-          if (!name) continue
-          list.push(name)
-          if (parts[1] && parts[1].trim() === "1") active = name
-        }
-        if (list.length === 0) return
-        sys.powerProfiles = list
-        if (active && !profileSetProc.running) sys.activePowerProfile = active
+  property Process profilesProc: Bounded {
+    argv: ["omarchy-powerprofiles-list", "--active-state"]
+    onOutput: function(text) {
+      var lines = String(text).split("\n")
+      var list = []
+      var active = ""
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim()
+        if (!line) continue
+        var parts = line.split("\t")
+        var name = parts[0].trim()
+        if (!name) continue
+        list.push(name)
+        if (parts[1] && parts[1].trim() === "1") active = name
       }
+      if (list.length === 0) return
+      sys.powerProfiles = list
+      if (active && !profileSetProc.running) sys.activePowerProfile = active
     }
   }
   property Process profileSetProc: Process {

@@ -78,15 +78,13 @@ Item {
       Quickshell.execDetached(["omarchy-toggle-animations", on ? "on" : "off"])
     }
   }
-  Process {
+  Bounded {
     id: accessProc
-    command: ["sh", "-c", "hyprctl getoption cursor:zoom_factor -j; hyprctl getoption animations:enabled -j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var parts = String(text).replace(/}\s*{/g, "}\n{").split("\n")
-        try { access.magnifier = Number(JSON.parse(parts[0]).float) > 1.01 } catch (e) {}
-        try { var a = JSON.parse(parts[1]); access.animations = a.bool !== undefined ? !!a.bool : !!a.int } catch (e) {}
-      }
+    argv: ["sh", "-c", "hyprctl getoption cursor:zoom_factor -j; hyprctl getoption animations:enabled -j"]
+    onOutput: function(text) {
+      var parts = String(text).replace(/}\s*{/g, "}\n{").split("\n")
+      try { access.magnifier = Number(JSON.parse(parts[0]).float) > 1.01 } catch (e) {}
+      try { var a = JSON.parse(parts[1]); access.animations = a.bool !== undefined ? !!a.bool : !!a.int } catch (e) {}
     }
   }
 

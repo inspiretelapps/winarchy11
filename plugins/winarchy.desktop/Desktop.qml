@@ -74,15 +74,14 @@ Item {
     property string path: ""
     function check() { if (!probe.running) probe.running = true }
   }
-  Process {
+  Bounded {
     id: probe
     running: true
-    command: ["sh", "-c", "readlink -f \"$HOME/.local/state/omarchy/current/background\""]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var p = String(text).trim()
-        if (p && p !== wallpaper.path) { wallpaper.path = p; luma.running = false; luma.running = true }
-      }
+    argv: ["sh", "-c", "readlink -f \"$HOME/.local/state/omarchy/current/background\""]
+    seconds: 3
+    onOutput: function(text) {
+      var p = String(text).trim()
+      if (p && p !== wallpaper.path) { wallpaper.path = p; luma.running = false; luma.running = true }
     }
   }
   Process {

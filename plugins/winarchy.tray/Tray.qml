@@ -46,7 +46,7 @@ BarWidget {
   function toggleStayAwake() {
     var target = !root.stayAwake
     root.stayAwake = target
-    stayAwakeToggleProc.command = ["omarchy-toggle-idle", target ? "stay-awake" : "allow-idle"]
+    stayAwakeToggleProc.argv = ["omarchy-toggle-idle", target ? "stay-awake" : "allow-idle"]
     stayAwakeToggleProc.running = true
   }
 
@@ -57,28 +57,22 @@ BarWidget {
     printErrors: false
     onFileChanged: root.refreshStayAwake()
   }
-  Process {
+  Bounded {
     id: stayAwakeProbe
-    command: ["omarchy-toggle-idle", "status"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        try {
-          var parsed = JSON.parse(String(text).trim())
-          if (parsed && typeof parsed.enabled === "boolean") root.stayAwake = parsed.enabled
-        } catch (e) {}
-      }
+    argv: ["omarchy-toggle-idle", "status"]
+    onOutput: function(text) {
+      try {
+        var parsed = JSON.parse(String(text).trim())
+        if (parsed && typeof parsed.enabled === "boolean") root.stayAwake = parsed.enabled
+      } catch (e) {}
     }
   }
-  Process {
+  Bounded {
     id: stayAwakeToggleProc
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var out = String(text).trim()
-        if (out === "disabled") root.stayAwake = true
-        else if (out === "enabled") root.stayAwake = false
-      }
+    onOutput: function(text) {
+      var out = String(text).trim()
+      if (out === "disabled") root.stayAwake = true
+      else if (out === "enabled") root.stayAwake = false
     }
   }
 

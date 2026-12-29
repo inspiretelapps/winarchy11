@@ -145,15 +145,15 @@ Item {
   // address -> place in Hyprland's stacking order, which is the order hyprctl
   // lists windows in; Quickshell's own list does not keep it.
   property var stacking: ({})
-  Process {
+  Bounded {
     id: stackProc
-    command: ["hyprctl", "clients", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var order = {}
-        try { JSON.parse(text).forEach(function(c, i) { order[c.address] = i + 1 }) } catch (e) { return }
-        root.stacking = order
-      }
+    argv: ["hyprctl", "clients", "-j"]
+    maxBytes: 1048576
+    seconds: 3
+    onOutput: function(text) {
+      var order = {}
+      try { JSON.parse(text).forEach(function(c, i) { order[c.address] = i + 1 }) } catch (e) { return }
+      root.stacking = order
     }
   }
   readonly property var windows: { Hyprland.toplevels.values.length; return windowsOf(shownDesktop) }
@@ -621,10 +621,11 @@ Item {
     id: wallpaper
     property string path: ""
   }
-  Process {
+  Bounded {
     id: wallProc
     running: root.opened
-    command: ["sh", "-c", "readlink -f \"$HOME/.local/state/omarchy/current/background\""]
-    stdout: StdioCollector { onStreamFinished: wallpaper.path = String(text).trim() }
+    argv: ["sh", "-c", "readlink -f \"$HOME/.local/state/omarchy/current/background\""]
+    seconds: 3
+    onOutput: function(text) { if (text.trim()) wallpaper.path = text.trim() }
   }
 }
