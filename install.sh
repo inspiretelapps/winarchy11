@@ -85,7 +85,6 @@ fi
 # Only what an earlier install listed as its own is replaced; anything else
 # with one of these names stops the install before it changes a thing.
 source "$REPO/plugins/winarchy-common/owned.sh"
-OWNED_DRY=$DRY
 hook=$(mktemp)
 trap 'rm -f "$hook"' EXIT
 # Omarchy resets the icon theme on every theme switch; this puts the Win11
@@ -106,7 +105,7 @@ owned_want "$REPO/bin/winarchy-update" "$BIN/winarchy-update" 755
 owned_want "$hook" "$CONFIG/omarchy/hooks/theme-set.d/winarchy" 755
 
 owned_load
-owned_adopt "${roots[@]}"
+owned_adopt
 conflicts=$(owned_conflicts "${roots[@]}" | sort -u)
 if [[ -n $conflicts ]]; then
   printf '%s\n' "$conflicts" | sed 's/^/  /' >&2

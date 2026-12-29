@@ -40,19 +40,31 @@ run() { if [[ $DRY == 1 ]]; then say "would run: $*"; else "$@"; fi; }
 OWNED_LIB=$CONFIG/omarchy/plugins/winarchy-common/owned.sh
 [[ -r $OWNED_LIB ]] && source "$OWNED_LIB"
 
-# shell_json_put file: make it the shell's config, the way Omarchy's own bar and
-# dock commands do: its helper writes the file whole, follows a link from
-# dotfiles and has the running shell read it. THEME_LAYOUT is emptied because
-# these are the user's own settings, not edits to a theme's layout.
-shell_json_put() {
-  local helper new
+# shell_json_edit program [jq options]: change the shell's config the way
+# Omarchy's own bar and dock commands do, with the helper they share. While the
+# shell runs, the helper reads the config from it and hands the change back
+# with what it read; the shell takes it only if nothing else changed in
+# between, else the program runs again on the newer config. The helper does so
+# when the file in THEME_LAYOUT exists, so without a theme layout it is given
+# one that does. Under a theme that has a layout, the change has to go to the
+# user's own file and not to the theme's, so there it is made in the file.
+shell_json_edit() {
+  local helper layout=""
   helper=$(command -v omarchy-shell-config) || helper=${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-shell-config
   [[ -r $helper ]] || { printf 'winarchy: omarchy-shell-config is missing\n' >&2; return 1; }
-  new=$(jq -ce 'objects' "$1") || { printf 'winarchy: no usable shell config in %s\n' "$1" >&2; return 1; }
   (
     export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
     source "$helper"
-    THEME_LAYOUT="" commit '$new' --argjson new "$new"
+    [[ -f $THEME_LAYOUT ]] || layout=$helper
+    THEME_LAYOUT=$layout
+    commit "$@"
+    # The shell saves on its own time; what comes next here reads the file.
+    [[ -n $layout ]] && shown=$(omarchy-shell shell listShellConfig 2>/dev/null | jq -cS .) && [[ -n $shown ]] || exit 0
+    for _ in {1..40}; do
+      [[ $(jq -cS . "$CONFIG_FILE" 2>/dev/null) == "$shown" ]] && break
+      sleep 0.05
+    done
+    exit 0
   )
 }
 
@@ -464,11 +476,9 @@ cmd_desktop_indicator() {
   if [[ $1 == off ]]; then set_pref desktopIndicator false; else set_pref desktopIndicator true; fi
   [[ $(current_mode) == windows && -f $SHELL_JSON ]] || return 0
   [[ $DRY == 1 ]] && { say "would set the desktop indicator: $1"; return 0; }
-  local tmp; tmp=$(mktemp)
-  jq --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
+  shell_json_edit "$PLACE_NUMBERS"'
     .bar.layout = ((.bar.layout // {}) | place_numbers($id; $side))
-  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
-  rm -f "$tmp"
+  ' --arg id "$(indicator_id)" --arg side "$(indicator_side)" || die "could not change $SHELL_JSON"
   say "Desktop indicator: $(indicator_side)"
 }
 
@@ -519,7 +529,7 @@ shift_windows() {
 }
 
 cmd_taskbar() {
-  local to=${1:-status} was section tmp
+  local to=${1:-status} was section
   [[ $to == status ]] && { taskbar_position; return; }
   [[ $to == top || $to == bottom ]] || die "usage: winarchy taskbar top|bottom|status"
   [[ $(current_mode) == windows && -f $SHELL_JSON ]] || die "the taskbar is part of Windows mode"
@@ -534,14 +544,12 @@ cmd_taskbar() {
     section=$(pref taskbarBottomSection); section=${section:-center}
   fi
   [[ $DRY == 1 ]] && { say "would move the taskbar to the $to, in the $section section"; return; }
-  tmp=$(mktemp)
-  jq --arg to "$to" --arg section "$section" '
+  shell_json_edit '
     ([.bar.layout[]?[]? | select(.id == "winarchy.taskbar")][0] // { id: "winarchy.taskbar" }) as $taskbar
     | .bar.layout |= map_values(map(select(.id != "winarchy.taskbar")))
     | .bar.layout[$section] = ((.bar.layout[$section] // []) + [$taskbar])
     | .bar.position = $to
-  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
-  rm -f "$tmp"
+  ' --arg to "$to" --arg section "$section" || die "could not change $SHELL_JSON"
   sync_taskbar_size
   sleep 0.6
   local height; height=$(notch_height); height=${height:-48}
@@ -564,21 +572,18 @@ save_taskbar() {
 restore_taskbar() {
   jq -e '[.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would bring back the taskbar from $SAVED_TASKBAR"; return 0; }
-  local tmp; tmp=$(mktemp)
-  jq --slurpfile saved "$SAVED_TASKBAR" --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
+  shell_json_edit "$PLACE_NUMBERS"'
     def numbers: (.id // "") | test("(^|\\.)workspaces$");
     .bar = $saved[0]
     | if $side == "off" then .bar.layout |= map_values(map(select(numbers | not)))
       elif any(.bar.layout[][]; numbers) then .
       else .bar.layout |= place_numbers($id; $side) end
-  ' "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
-  rm -f "$tmp"
+  ' --slurpfile saved "$SAVED_TASKBAR" --arg id "$(indicator_id)" --arg side "$(indicator_side)"
 }
 
 shell_json_windows() {
-  local tmp; tmp=$(mktemp)
-  local plugins; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
-  jq --argjson ours "$plugins" --arg id "$(indicator_id)" --arg side "$(indicator_side)" "$PLACE_NUMBERS"'
+  local plugins program; plugins=$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -s .)
+  program=$PLACE_NUMBERS'
     .bar = ((.bar // {}) + {
       position: "bottom",
       background: "opaque",
@@ -590,10 +595,10 @@ shell_json_windows() {
     | .dock = ((.dock // {}) + { visibility: "off" })
     | .plugins = ((.plugins // []) as $p
         | $p + ($ours | map(select(. as $id | ($p | map(.id) | index($id)) == null)) | map({ id: . })))
-  ' "$SHELL_JSON" >"$tmp" || { rm -f "$tmp"; die "could not rewrite $SHELL_JSON"; }
-  if [[ $DRY == 1 ]]; then say "would write $SHELL_JSON:"; jq -c '.bar.layout, .dock' "$tmp"; rm -f "$tmp"; return; fi
-  shell_json_put "$tmp" || { rm -f "$tmp"; die "could not write $SHELL_JSON"; }
-  rm -f "$tmp"
+  '
+  local options=(--argjson ours "$plugins" --arg id "$(indicator_id)" --arg side "$(indicator_side)")
+  if [[ $DRY == 1 ]]; then say "would change $SHELL_JSON:"; jq -c "${options[@]}" "$program | .bar.layout, .dock" "$SHELL_JSON"; return; fi
+  shell_json_edit "$program" "${options[@]}" || die "could not change $SHELL_JSON"
 }
 
 # Taskbars laid out before the chevron was a widget of its own.
@@ -601,10 +606,7 @@ add_overflow() {
   [[ -d $CONFIG/omarchy/plugins/winarchy.overflow && -f $SHELL_JSON ]] || return 0
   jq -e '[.bar.layout[]?[]?.id] | index("winarchy.overflow") == null and index("winarchy.tray") != null' "$SHELL_JSON" >/dev/null || return 0
   [[ $DRY == 1 ]] && { say "would put the hidden-icons chevron on the taskbar as its own widget"; return 0; }
-  local tmp; tmp=$(mktemp)
-  jq '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))' \
-    "$SHELL_JSON" >"$tmp" && shell_json_put "$tmp"
-  rm -f "$tmp"
+  shell_json_edit '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))'
 }
 
 mode_windows() {
@@ -660,7 +662,12 @@ mode_omarchy() {
   [[ -d $PROFILE ]] || die "no saved Omarchy setup in $PROFILE"
   save_taskbar
   say "Restoring the Omarchy setup from $PROFILE"
-  [[ -f $PROFILE/shell.json ]] && run shell_json_put "$PROFILE/shell.json"
+  # What Windows mode changed goes back; other shell settings, like the idle
+  # times, keep what they were set to meanwhile.
+  [[ -f $PROFILE/shell.json ]] && run shell_json_edit '
+    reduce ("bar", "dock", "plugins", "disabledPlugins") as $key (.;
+      if ($saved[0] | has($key)) then .[$key] = $saved[0][$key] else del(.[$key]) end)
+  ' --slurpfile saved "$PROFILE/shell.json"
   # The taskbar's own height goes with it.
   if [[ -f $PROFILE/shell.toml ]]; then run cp -a "$PROFILE/shell.toml" "$SHELL_TOML"
   elif grep -qF "$TASKBAR_MARK" "$SHELL_TOML" 2>/dev/null; then run sed -i "/$TASKBAR_MARK/d" "$SHELL_TOML"; fi

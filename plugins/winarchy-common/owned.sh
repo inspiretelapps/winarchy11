@@ -6,18 +6,44 @@
 # Nothing that is not on the list is replaced or removed, and a listed file
 # that was changed since is moved to a backup instead of being lost.
 
+OWNED_CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 OWNED_LIST=${XDG_STATE_HOME:-$HOME/.local/state}/winarchy/installed
 declare -gA OWNED=() WANTED=() WANTED_MODE=()
 OWNED_BACKUP=""   # the folder changed files go to; made when first needed
 
 owned_sum() { local sum; sum=$(sha256sum <"$1") && printf '%s' "${sum%% *}"; }
 
+# The only places Winarchy's files can be. A path outside them is never
+# installed to, taken over or removed, whatever the list says, and neither is
+# one that a linked folder leads out of them.
+owned_allowed() {
+  local path=$1 dir
+  [[ $path == /* && $path != *//* && $path != */./* && $path != */../* && $path != */. && $path != */.. ]] || return 1
+  case $path in
+    "$OWNED_CONFIG"/omarchy/plugins/*) [[ ${path#"$OWNED_CONFIG"/omarchy/plugins/} =~ ^winarchy(-common|\.(desktop|notifcenter|overflow|quicksettings|settings|start|taskbar|taskview|tray))/. ]] || return 1 ;;
+    "$OWNED_CONFIG"/omarchy/themes/*) [[ ${path#"$OWNED_CONFIG"/omarchy/themes/} =~ ^winarchy-11-(dark|light)/. ]] || return 1 ;;
+    "$OWNED_CONFIG"/hypr/winarchy.lua | "$OWNED_CONFIG"/omarchy/hooks/theme-set.d/winarchy | \
+    "$OWNED_CONFIG"/omarchy/lock-designs/Windows-11.qml | \
+    "$OWNED_CONFIG"/systemd/user/winarchy-appearance.service | "$OWNED_CONFIG"/systemd/user/winarchy-appearance.timer | \
+    "$HOME"/.local/bin/winarchy | "$HOME"/.local/bin/winarchy-update) return 0 ;;
+    *) return 1 ;;
+  esac
+  # Inside a plugin or theme: no linked folder on the way.
+  dir=$(dirname "$path")
+  while [[ $dir != "$OWNED_CONFIG"/omarchy/plugins && $dir != "$OWNED_CONFIG"/omarchy/themes ]]; do
+    [[ -L $dir ]] && return 1
+    dir=$(dirname "$dir")
+  done
+  return 0
+}
+
 owned_load() {
   local sum path
   OWNED=()
   [[ -f $OWNED_LIST ]] || return 0
   while read -r sum path; do
-    [[ $sum =~ ^[0-9a-f]{64}$ && $path == /* && $path != */../* ]] && OWNED[$path]=$sum
+    if [[ $sum =~ ^[0-9a-f]{64}$ ]] && owned_allowed "$path"; then OWNED[$path]=$sum
+    else printf 'ignoring a line of %s that is not a Winarchy file: %s\n' "$OWNED_LIST" "$path" >&2; fi
   done <"$OWNED_LIST"
   return 0
 }
@@ -60,6 +86,7 @@ owned_conflicts() {
     fi
   done
   for path in "${!WANTED[@]}"; do
+    owned_allowed "$path" || { printf '%s\n' "$path"; continue; }
     [[ -e $path || -L $path ]] || continue
     [[ -n ${OWNED[$path]:-} && ! -L $path ]] && continue
     owned_same "$path" || printf '%s\n' "$path"
@@ -89,6 +116,7 @@ owned_keep() {
 owned_drop() {
   local path=$1 stop=$2 dir
   [[ -n ${OWNED[$path]:-} ]] || return 0
+  owned_allowed "$path" || { printf '  not removing %s: it is outside Winarchy'"'"'s folders\n' "$path" >&2; return 0; }
   if [[ -L $path ]] || { [[ -f $path ]] && [[ $(owned_sum "$path") != "${OWNED[$path]}" ]]; }; then owned_keep "$path"
   elif [[ -f $path ]]; then rm -f "$path"; fi
   unset "OWNED[$path]"
@@ -129,25 +157,36 @@ owned_put() {
 }
 
 # Installs from before there was a list (until 29 December 2026) left their
-# checkout's path in .repo. Their files are the exact names given here; they are
-# copied to a backup first, then taken as Winarchy's.
+# checkout's path in .repo. legacy-files names every file they can have put
+# here, with the checksums it had. Only those are taken over; one that was
+# changed since keeps its old checksum, so it goes to the backup rather than
+# being lost, and any other file in the same folders is not Winarchy's.
 owned_adopt() {
-  local root file backup config=${XDG_CONFIG_HOME:-$HOME/.config}
-  [[ ! -f $OWNED_LIST && -f ${XDG_CONFIG_HOME:-$HOME/.config}/winarchy/.repo ]] || return 0
-  backup=$(dirname "$OWNED_LIST")/install-backups/before-list-$(date +%Y%m%d-%H%M%S)
-  # Made later by winarchy itself, so only when they say so.
-  for file in "$config"/systemd/user/winarchy-appearance.{service,timer}; do
-    grep -qs '^Description=Winarchy 11: ' "$file" && set -- "$@" "$file"
+  local list sum name path now
+  list=$(dirname "${BASH_SOURCE[0]}")/legacy-files
+  [[ ! -f $OWNED_LIST && -f $OWNED_CONFIG/winarchy/.repo && -f $list ]] || return 0
+  while read -r sum name; do
+    [[ $sum =~ ^[0-9a-f]{64}$ ]] || continue
+    case $name in
+      plugins/*|themes/*) path=$OWNED_CONFIG/omarchy/$name ;;
+      hypr/*) path=$OWNED_CONFIG/$name ;;
+      bin/*) path=$HOME/.local/$name ;;
+      hook/*) path=$OWNED_CONFIG/omarchy/hooks/theme-set.d/${name#hook/} ;;
+      *) continue ;;
+    esac
+    [[ -f $path && ! -L $path ]] && owned_allowed "$path" || continue
+    now=$(owned_sum "$path")
+    if [[ $now == "$sum" || -z ${OWNED[$path]:-} ]]; then OWNED[$path]=$sum; fi
+    # The lock screen is a copy winarchy itself made of this file.
+    path=$OWNED_CONFIG/omarchy/lock-designs/Windows-11.qml
+    if [[ $name == */lock/Windows-11.qml && -f $path && ! -L $path && $(owned_sum "$path") == "$sum" ]]; then OWNED[$path]=$sum; fi
+  done <"$list"
+  # So is the timer, which has the path of the command in it.
+  for name in service:ba050a1cb43e66b4c684966dc03071d3eea69af3698fd53d9b6ab3d9d9a49159 timer:a712e26505e1b1fdd7156c5ea53bc88135dc0fb395a673c567fa76b2f5c06c87; do
+    path=$OWNED_CONFIG/systemd/user/winarchy-appearance.${name%%:*}
+    [[ -f $path && ! -L $path ]] || continue
+    now=$(sed 's|^ExecStart=/.*/winarchy theme auto$|ExecStart=winarchy theme auto|' "$path" | sha256sum)
+    [[ ${now%% *} == "${name#*:}" ]] && OWNED[$path]=$(owned_sum "$path")
   done
-  file=$config/omarchy/lock-designs/Windows-11.qml
-  cmp -s "$config/omarchy/plugins/winarchy-common/lock/Windows-11.qml" "$file" && set -- "$@" "$file"
-  for root in "$@"; do
-    [[ -e $root && ! -L $root ]] || continue
-    if [[ ${OWNED_DRY:-0} != 1 ]]; then
-      mkdir -p "$backup$(dirname "$root")"
-      cp -a "$root" "$backup$root"
-    fi
-    while IFS= read -r -d '' file; do OWNED[$file]=$(owned_sum "$file"); done < <(find "$root" -type f -print0)
-  done
-  printf 'An earlier Winarchy install without a file list: taking over its files (copy in %s)\n' "$backup"
+  printf 'An earlier Winarchy install without a file list: %s of its files are taken over\n' "${#OWNED[@]}"
 }

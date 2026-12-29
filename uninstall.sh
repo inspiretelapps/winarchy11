@@ -27,14 +27,10 @@ say() { printf '%s\n' "$*"; }
 run() { if (( DRY )); then say "  would: $*"; else "$@"; fi; }
 
 source "$REPO/plugins/winarchy-common/owned.sh"
-OWNED_DRY=$DRY
 owned_load
 if [[ ! -f $OWNED_LIST ]]; then
-  # Installed before there was a list: the names this version has, no others.
-  roots=("$CONFIG/hypr/winarchy.lua" "$BIN/winarchy" "$BIN/winarchy-update" "$CONFIG/omarchy/hooks/theme-set.d/winarchy")
-  for dir in "$REPO"/plugins/winarchy*; do roots+=("$PLUGINS/$(basename "$dir")"); done
-  for dir in "$REPO"/themes/winarchy-11-*; do roots+=("$THEMES/$(basename "$dir")"); done
-  owned_adopt "${roots[@]}"
+  # Installed before there was a list.
+  owned_adopt
   (( DRY || ! ${#OWNED[@]} )) || owned_save
 fi
 (( ${#OWNED[@]} )) || { say "No list of installed files in $OWNED_LIST: nothing to remove."; exit 0; }
