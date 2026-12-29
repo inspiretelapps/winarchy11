@@ -9,7 +9,6 @@
 # Needs base-devel; asks for your password to install the package.
 set -euo pipefail
 
-RECIPE=b2298272a5afd1f66dd3dcdc9bcf0ef343a498c6
 ICONS=a5b460a407da143b32f19a503d7fcebb3edf2371
 
 BUILD=$(mktemp -d)
@@ -20,12 +19,13 @@ mkdir -p "$PKGDEST" "$SRCDEST" "$BUILDDIR"
 # One chain, so nothing is built unless exactly those commits are used.
 git clone -q https://aur.archlinux.org/win11-icon-theme-git.git "$BUILD/recipe" &&
   cd "$BUILD/recipe" &&
-  git checkout -q --detach "$RECIPE" &&
+  git checkout -q --detach b2298272a5afd1f66dd3dcdc9bcf0ef343a498c6 &&
   sed -i "s|^source=(\"git+\${url}.git\")\$|source=(\"git+\${url}.git#commit=$ICONS\")|" PKGBUILD &&
   grep -qF "#commit=$ICONS\")" PKGBUILD &&
   makepkg -s --noconfirm --nosign ||
   { echo "build-win11-icons.sh: could not build the icon theme" >&2; exit 1; }
 # The new folder holds this build's package and no other.
-packages=("$PKGDEST"/win11-icon-theme-git-*.pkg.tar.*)
+cd "$PKGDEST"
+packages=(*.pkg.tar.*)
 [[ ${#packages[@]} == 1 && -f ${packages[0]} ]] || { echo "build-win11-icons.sh: expected one package in $PKGDEST" >&2; exit 1; }
-sudo pacman -U "${packages[0]}"
+sudo pacman -U "$PKGDEST/${packages[0]}"
