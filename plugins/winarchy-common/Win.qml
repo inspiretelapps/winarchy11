@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import "Icons.js" as Icons
@@ -155,6 +156,51 @@ QtObject {
   readonly property int radiusOverlay: 8
   readonly property int radiusStart: 8
   readonly property int taskbarHeight: Style.bar.sizeHorizontal
+
+  // The edge the taskbar is on, as the shell itself has it. Flyouts and menus
+  // open away from it.
+  property string barPosition: "bottom"
+  readonly property bool barTop: barPosition === "top"
+  property FileView _shellConfig: FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/shell.json"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try { win.barPosition = String((JSON.parse(text()).bar || {}).position || "top") } catch (e) {}
+    }
+  }
+
+  // The camera notch in a taskbar at the top of `screen`: { width, height } in
+  // logical pixels, or null. Omarchy's platform package lists the panels that
+  // have one, in panel pixels, but not always how wide it is: Apple's are
+  // about 370 px on the MacBook Pro. [bar] notch-width in
+  // ~/.config/omarchy/shell.toml (logical pixels) corrects it.
+  readonly property int usualNotchWidth: 370
+  property var _cutouts: []
+  property FileView _cutoutsFile: FileView {
+    path: "/usr/share/omarchy-platform/display-cutouts.json"
+    blockLoading: true
+    printErrors: false
+    onLoaded: {
+      try { win._cutouts = JSON.parse(text()).panels || [] } catch (e) { win._cutouts = [] }
+    }
+  }
+  function notchFor(screen) {
+    var monitor = screen && win.barTop ? Hyprland.monitorFor(screen) : null
+    if (!monitor || !(monitor.scale > 0)) return null
+    for (var i = 0; i < win._cutouts.length; i++) {
+      var p = win._cutouts[i]
+      if (!p || !(p.top > 0) || String(monitor.name).indexOf(p.connector) !== 0) continue
+      if (p.width !== monitor.width || p.height !== monitor.height) continue
+      return {
+        width: Style.bar.notchWidth > 0 ? Style.bar.notchWidth : Math.ceil((p.cutoutWidth || win.usualNotchWidth) / monitor.scale),
+        height: Math.ceil(p.top / monitor.scale)
+      }
+    }
+    return null
+  }
 
   // ---------------------------------------------------------- typography
   // Segoe UI Variable when the user has it installed (it is not shipped),

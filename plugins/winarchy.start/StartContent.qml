@@ -13,6 +13,7 @@ Item {
   readonly property real pad: Win.px(32)
   readonly property real footerHeight: Win.px(64)
 
+  function reset() { startPage.pinPage = 0 }
   function focusSearch() { search.input.forceActiveFocus() }
 
   // Keys typed anywhere go to search; arrows and Enter drive the results.
@@ -50,11 +51,12 @@ Item {
     anchors.bottom: footer.top
 
     StartPage {
+      id: startPage
       anchors.fill: parent
       start: content.start
       visible: opacity > 0
       opacity: content.start.page === "start" ? 1 : 0
-      Behavior on opacity { NumberAnimation { duration: Win.duration(120) } }
+      Behavior on opacity { enabled: content.start.opened; NumberAnimation { duration: Win.duration(120) } }
     }
     AllApps {
       id: allApps
@@ -62,7 +64,7 @@ Item {
       start: content.start
       visible: opacity > 0
       opacity: content.start.page === "all" ? 1 : 0
-      Behavior on opacity { NumberAnimation { duration: Win.duration(120) } }
+      Behavior on opacity { enabled: content.start.opened; NumberAnimation { duration: Win.duration(120) } }
     }
     SearchResults {
       id: results

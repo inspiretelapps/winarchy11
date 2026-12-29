@@ -13,12 +13,15 @@ PopupWindow {
   property real openX: 0
   property real openY: 0
   property bool above: true
+  // For a menu of the taskbar's: above it, or below it when it is at the top.
+  property bool onTaskbar: false
+  readonly property bool opensUp: onTaskbar ? !Win.barTop : above
 
   function popup(item, x, y, rows) {
     menu.anchorItem = item
     menu.model = rows
     menu.openX = x
-    menu.openY = y
+    menu.openY = menu.onTaskbar && Win.barTop ? item.height - y : y
     menu.visible = true
   }
   function dismiss() { menu.visible = false }
@@ -31,7 +34,7 @@ PopupWindow {
 
   anchor.item: anchorItem
   anchor.rect.x: openX - pad
-  anchor.rect.y: above ? openY - implicitHeight + pad : openY - pad
+  anchor.rect.y: opensUp ? openY - implicitHeight + pad : openY - pad
   anchor.rect.width: 1
   anchor.rect.height: 1
 

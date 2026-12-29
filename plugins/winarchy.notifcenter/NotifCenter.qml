@@ -112,8 +112,8 @@ Item {
         color: Win.acrylic
         readonly property real wanted: Win.px(52) + Math.max(Win.px(120), list.contentHeight + Win.px(12))
         height: Math.min(wanted, stack.height - calCard.height - root.gap)
-        anchors.bottom: calCard.top
-        anchors.bottomMargin: root.gap
+        // The date is next to the taskbar, the notifications beyond it.
+        y: Win.barTop ? calCard.height + root.gap : calCard.y - root.gap - height
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
         Item {
@@ -285,7 +285,7 @@ Item {
       Surface {
         id: calCard
         width: parent.width
-        anchors.bottom: parent.bottom
+        y: Win.barTop ? 0 : parent.height - height
         height: root.calendarH
         color: Win.acrylic
         clip: true
@@ -308,7 +308,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Win.px(18)
             anchors.verticalCenter: parent.verticalCenter
-            name: root.calendarOpen ? "chevron_down" : "chevron_up"
+            name: root.calendarOpen !== Win.barTop ? "chevron_down" : "chevron_up"
             size: Win.px(12)
           }
         }

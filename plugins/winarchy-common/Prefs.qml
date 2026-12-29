@@ -21,6 +21,7 @@ QtObject {
     ],
     taskbarAlignment: "center",
     startColor: true,   // false: the Start icon in white or black, by theme
+    showStart: true,    // false: no Start button beside a camera notch, which opens Start instead
     showSearch: true,
     showTaskView: true,
     showBell: true,

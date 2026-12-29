@@ -27,7 +27,7 @@ Column {
       color: Win.solid
       Image { anchors.fill: parent; source: current.text ? "file://" + current.text : ""; sourceSize: Qt.size(512, 320); fillMode: Image.PreserveAspectCrop; asynchronous: true }
       Rectangle { x: parent.width * 0.2; y: parent.height * 0.2; width: parent.width * 0.5; height: parent.height * 0.5; radius: 4; color: Win.solid; border.width: 1; border.color: Win.stroke }
-      Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Win.px(14); color: Win.acrylic }
+      Rectangle { y: Win.barTop ? 0 : parent.height - height; width: parent.width; height: Win.px(14); color: Win.acrylic }
     }
     Column {
       anchors.left: shot.right
@@ -143,8 +143,31 @@ Column {
 
   SectionTitle { text: page.tr.t("Taskbar") }
   SettingCard {
+    icon: "window"
+    title: page.tr.t("Taskbar position")
+    description: page.tr.t("At the top it is as low as the camera notch, and a click on the notch opens Search or Start")
+    last: false
+    ChoiceButton {
+      anchors.verticalCenter: parent.verticalCenter
+      value: Win.barTop ? "top" : "bottom"
+      options: [{ text: page.tr.t("Bottom"), value: "bottom" }, { text: page.tr.t("Top"), value: "top" }]
+      onChosen: function(v) { page.settings.run(["winarchy", "taskbar", v]); alignLater.restart() }
+    }
+  }
+  SettingCard {
     icon: "apps_list"
+    visible: Quickshell.screens.some(function(s) { return Win.notchFor(s) !== null })
+    title: page.tr.t("Start button")
+    description: page.tr.t("When off, a click on the camera notch opens Start")
+    first: false
+    last: false
+    ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; checked: Prefs.get("showStart") !== false; onToggled: function(on) { Prefs.set("showStart", on) } }
+  }
+  SettingCard {
+    icon: "apps_list"
+    visible: !Win.barTop
     title: page.tr.t("Taskbar alignment")
+    first: false
     last: false
     ChoiceButton {
       anchors.verticalCenter: parent.verticalCenter

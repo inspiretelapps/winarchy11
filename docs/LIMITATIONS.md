@@ -9,6 +9,7 @@ These are honest notes from building and testing on Omarchy 4.6.0 (Hyprland 0.57
 - **Task Manager needs OmaTask**, built from source with a local patch. It is not a pixel copy of Windows': no App history, Users or Details tabs, no heat-shaded usage cells, and its rail icons are Material glyphs rather than Fluent ones. It picks the icon theme when it starts, so a light/dark switch shows in its app icons from the next launch. Omarchy's bar has no menu of its own on empty space, so the taskbar widget stretches under it and offers Task Manager and Taskbar settings on a right click. Task Manager is also in Start's right-click menu, as on Windows (Win + X). Without OmaTask, btop opens.
 - **App icons with no Win11 version** keep their own icons, as with a user's own papercraft icons, e.g. Write.
 - **Apps that draw their own frame** (Chromium/Chrome with its own title bar, a patched Folio) keep their own buttons. Those may be macOS-style if the app is set up that way.
+- **The notch's width is not always known.** Omarchy lists each panel's notch height, but not every width; Winarchy then takes 370 panel pixels. `notch-width` under `[bar]` in `~/.config/omarchy/shell.toml` (logical pixels) corrects it. Nothing can be drawn in the notch, so Search there is a click area, not a visible box.
 - **Minimise has no "fly to the taskbar" animation.** Hyprland has no such animation hook.
 
 ## Shell

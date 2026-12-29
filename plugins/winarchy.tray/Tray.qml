@@ -18,6 +18,10 @@ BarWidget {
 
   BarLock { widget: root }
 
+  // A taskbar as low as a camera notch has room for one line of text.
+  readonly property real slot: Math.min(Win.px(40), barSize - 2)
+  readonly property bool compact: slot < Win.px(36)
+
   Translations { id: tr; directory: Qt.resolvedUrl("i18n") }
 
   readonly property bool overflowOnBar: {
@@ -121,7 +125,7 @@ BarWidget {
     SubtleButton {
       id: stayAwakeBtn
       visible: root.showStayAwake
-      height: Win.px(40)
+      height: root.slot
       width: Win.px(36)
       anchors.verticalCenter: parent.verticalCenter
       acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -156,7 +160,7 @@ BarWidget {
 
       SubtleButton {
         id: wifiBtn
-        height: Win.px(40)
+        height: root.slot
         width: Win.px(34)
         anchors.verticalCenter: parent.verticalCenter
         acceptedButtons: Qt.LeftButton
@@ -175,7 +179,7 @@ BarWidget {
 
       SubtleButton {
         id: volumeBtn
-        height: Win.px(40)
+        height: root.slot
         width: Win.px(34)
         anchors.verticalCenter: parent.verticalCenter
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -202,7 +206,7 @@ BarWidget {
       SubtleButton {
         id: batteryBtn
         visible: Sys.hasBattery
-        height: Win.px(40)
+        height: root.slot
         width: Math.max(Win.px(38), batteryTrayCol.implicitWidth + Win.px(12))
         anchors.verticalCenter: parent.verticalCenter
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -247,7 +251,7 @@ BarWidget {
     // Clock, date and notifications.
     SubtleButton {
       id: clock
-      height: Win.px(40)
+      height: root.slot
       width: clockRow.implicitWidth + Win.px(20)
       anchors.verticalCenter: parent.verticalCenter
       acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -264,15 +268,18 @@ BarWidget {
         id: clockRow
         anchors.centerIn: parent
         spacing: Win.px(10)
-        Column {
+        // Time over date; on one line, the date and then the time.
+        Grid {
           anchors.verticalCenter: parent.verticalCenter
+          columns: root.compact ? 2 : 1
+          columnSpacing: Win.px(8)
+          layoutDirection: root.compact ? Qt.RightToLeft : Qt.LeftToRight
+          horizontalItemAlignment: Grid.AlignRight
           Label {
-            anchors.right: parent.right
             text: Win.formatTime(root.now)
             font.pixelSize: Win.caption
           }
           Label {
-            anchors.right: parent.right
             text: Win.formatDate(root.now)
             font.pixelSize: Win.caption
           }
@@ -338,9 +345,9 @@ BarWidget {
     }
   }
 
-  ContextMenu { id: clockMenu; menuWidth: Win.px(240) }
-  ContextMenu { id: batteryMenu; menuWidth: Win.px(250) }
-  ContextMenu { id: stayAwakeMenu; menuWidth: Win.px(230) }
+  ContextMenu { id: clockMenu; onTaskbar: true; menuWidth: Win.px(240) }
+  ContextMenu { id: batteryMenu; onTaskbar: true; menuWidth: Win.px(250) }
+  ContextMenu { id: stayAwakeMenu; onTaskbar: true; menuWidth: Win.px(230) }
 
   function openStayAwakeMenu() {
     if (root.bar) root.bar.hideTooltip(stayAwakeBtn)

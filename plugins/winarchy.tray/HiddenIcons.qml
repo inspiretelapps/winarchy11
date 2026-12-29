@@ -11,7 +11,7 @@ SubtleButton {
   readonly property bool hasIcons: SystemTray.items.values.length > 0
   visible: hasIcons
   width: Win.px(28)
-  height: Win.px(40)
+  height: bar ? Math.min(Win.px(40), bar.barSize - 2) : Win.px(40)
   checked: hiddenIcons.visible
   onClicked: hiddenIcons.visible = !hiddenIcons.visible
 
@@ -19,7 +19,7 @@ SubtleButton {
     anchors.centerIn: parent
     name: "chevron_up"
     size: Win.px(14)
-    rotation: hiddenIcons.visible ? 180 : 0
+    rotation: hiddenIcons.visible !== Win.barTop ? 180 : 0
     Behavior on rotation { NumberAnimation { duration: Win.duration(150) } }
   }
 
@@ -33,7 +33,7 @@ SubtleButton {
     implicitHeight: Math.ceil(SystemTray.items.values.length / columns) * Win.px(40) + Win.px(16) + 2 * pad
     anchor.item: chevron
     anchor.rect.x: chevron.width / 2 - implicitWidth / 2
-    anchor.rect.y: -implicitHeight + pad - Win.px(8)
+    anchor.rect.y: Win.barTop ? chevron.height - pad + Win.px(8) : -implicitHeight + pad - Win.px(8)
     anchor.rect.width: 1
     anchor.rect.height: 1
 

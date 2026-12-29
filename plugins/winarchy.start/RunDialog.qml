@@ -14,6 +14,7 @@ Flyout {
   cardHeight: Win.px(184)
   cardColor: Win.solid
   rise: Win.px(16)
+  quick: true
   onDismissed: start.dismiss()
 
   function reset() {

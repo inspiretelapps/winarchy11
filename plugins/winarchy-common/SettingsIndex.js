@@ -24,7 +24,7 @@ var settings = [
   { page: "network", section: "wifi", name: "Wi-Fi", icon: "wifi_1", keywords: "wifi wireless network" },
   { page: "personalization", section: "colors", name: "Colors", icon: "color", keywords: "colors colours accent dark light mode transparency" },
   { page: "personalization", section: "background", name: "Background", icon: "image", keywords: "background wallpaper desktop picture" },
-  { page: "personalization", section: "taskbar", name: "Taskbar", icon: "apps_list", keywords: "taskbar alignment left center search task view pinned desktop indicator workspaces numbers" },
+  { page: "personalization", section: "taskbar", name: "Taskbar", icon: "apps_list", keywords: "taskbar position top bottom notch start button hide alignment left center search task view pinned desktop indicator workspaces numbers" },
   { page: "personalization", section: "mode", name: "Desktop mode (Windows / Omarchy)", icon: "window_apps", keywords: "omarchy tiling mode windows mode desktop profile" },
   { page: "time", section: "keyboard", name: "Keyboard layout", icon: "keyboard", keywords: "keyboard layout input language" },
   { page: "accessibility", section: "text", name: "Text size", icon: "text_font", keywords: "text size font bigger larger" },

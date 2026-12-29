@@ -15,7 +15,7 @@ SubtleButton {
   readonly property bool active: item ? taskbar.isActive(item) : false
 
   width: taskbar.slot
-  height: taskbar.slot
+  height: taskbar.slotHeight
   acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
   checked: active
   tooltip: taskbar.nameFor(item)
@@ -48,7 +48,7 @@ SubtleButton {
     visible: button.running
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: Win.px(2)
+    anchors.bottomMargin: taskbar.compact ? 0 : Win.px(2)
     height: Win.px(3)
     radius: height / 2
     width: button.active ? Win.px(16) : Win.px(6)
@@ -94,7 +94,7 @@ SubtleButton {
     implicitHeight: thumbH + Win.px(48) + 2 * pad
     anchor.item: button
     anchor.rect.x: button.width / 2 - implicitWidth / 2
-    anchor.rect.y: -implicitHeight + pad - Win.px(4)
+    anchor.rect.y: Win.barTop ? button.height - pad + Win.px(4) : -implicitHeight + pad - Win.px(4)
     anchor.rect.width: 1
     anchor.rect.height: 1
 
@@ -182,7 +182,7 @@ SubtleButton {
   }
 
   // ---------------------------------------------------------- jump list
-  ContextMenu { id: jumpList; menuWidth: Win.px(256) }
+  ContextMenu { id: jumpList; onTaskbar: true; menuWidth: Win.px(256) }
 
   function openJumpList() {
     var entry = DesktopEntries.byId(item.key)

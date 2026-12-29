@@ -323,6 +323,8 @@ local function looks()
 
   -- Blur what is behind Winarchy's flyouts and the taskbar.
   hl.layer_rule({ match = { namespace = "^winarchy-.*$" }, blur = true, ignore_alpha = 0.5 })
+  -- Start and Run show at once: no fade-in from Hyprland on top of their own.
+  hl.layer_rule({ match = { namespace = "^winarchy-(start|run)$" }, no_anim = true, animation = "none" })
   hl.layer_rule({ match = { namespace = "^omarchy-bar$" }, blur = true, ignore_alpha = 0.3 })
 
   -- Maximized windows fill the work area edge to edge, with square corners.

@@ -26,14 +26,14 @@ BarWidget {
   implicitHeight: barSize
 
   // Center, or left-aligned when Settings put the taskbar in the left section.
-  property string region: "center"
-  function findRegion() {
+  // A binding: the bar keeps the widget when it moves to another section.
+  readonly property string region: {
     for (var p = root.parent; p; p = p.parent)
       if (p.region !== undefined && typeof p.region === "string") return p.region
     return "center"
   }
-  onParentChanged: region = findRegion()
-  Component.onCompleted: region = findRegion()
+  // Around a notch the buttons always start from the left.
+  readonly property bool fromLeft: region === "left" || notched
 
   BarLock { widget: root }
 
@@ -42,8 +42,35 @@ BarWidget {
 
   readonly property var shellRef: root.bar ? root.bar.shell : null
   readonly property var appLibrary: shellRef ? shellRef.appLibrary : null
-  readonly property real slot: Win.px(40)
-  readonly property real iconSize: Win.px(24)
+  // A taskbar as low as a camera notch gets smaller buttons.
+  readonly property real slotHeight: Math.min(Win.px(40), barSize - 2)
+  readonly property bool compact: slotHeight < Win.px(36)
+  readonly property real slot: compact ? Win.px(36) : Win.px(40)
+  readonly property real iconSize: compact ? Win.px(20) : Win.px(24)
+
+  // ------------------------------------------------------------- notch
+  // At the top of a display with a camera notch, the buttons go left of it and
+  // carry on to its right when there are many. The notch itself is a button
+  // for Search: nothing can be drawn there, but the pointer can go there.
+  readonly property var notch: root.QsWindow.window ? Win.notchFor(root.QsWindow.window.screen) : null
+  readonly property bool notched: !!notch
+  // Without the Start button, the notch opens Start (typing there searches).
+  readonly property bool showStart: !notched || Prefs.get("showStart") !== false
+  // Its edges in this widget's coordinates, with a little air around them.
+  readonly property real originX: { scenePlace.transform; return root.mapToItem(null, 0, 0).x }
+  readonly property real notchLeft: notched ? Math.floor((barWidth - notch.width) / 2) - Win.px(6) - originX : 0
+  readonly property real notchRight: notched ? Math.ceil((barWidth + notch.width) / 2) + Win.px(6) - originX : 0
+  // The first app that does not fit left of the notch, and the gap before it.
+  readonly property real appsX: (showStart ? slot + row.spacing : 0)
+    + (searchButton.visible ? searchButton.width + row.spacing : 0)
+    + (taskViewButton.visible ? taskViewButton.width + row.spacing : 0)
+  readonly property int notchIndex: notched ? Math.max(0, Math.floor((notchLeft - appsX + row.spacing) / (slot + row.spacing))) : -1
+  readonly property real notchGap: notched ? Math.max(0, notchRight - appsX - notchIndex * (slot + row.spacing)) : 0
+  TransformWatcher {
+    id: scenePlace
+    a: root
+    b: root.QsWindow.window ? root.QsWindow.window.contentItem : null
+  }
 
   // ------------------------------------------------------------- helpers
   function toggleOverlay(id, payload) {
@@ -156,7 +183,7 @@ BarWidget {
     acceptedButtons: Qt.RightButton
     onClicked: function(m) {
       menuPoint.x = m.x
-      menuPoint.y = 0
+      menuPoint.y = Win.barTop ? root.height - menuPoint.height : 0
       taskbarMenu.popup(menuPoint, 0, 0, [
         { text: tr.t("systemMonitor"), icon: "data_usage", action: function() { root.bar.run("winarchy taskmgr") } },
         { separator: true },
@@ -165,20 +192,21 @@ BarWidget {
     }
   }
   Item { id: menuPoint; width: 1; height: 1 }
-  ContextMenu { id: taskbarMenu; menuWidth: Win.px(200) }
+  ContextMenu { id: taskbarMenu; onTaskbar: true; menuWidth: Win.px(200) }
 
   Row {
     id: row
     anchors.verticalCenter: parent.verticalCenter
-    anchors.horizontalCenter: root.region === "left" ? undefined : parent.horizontalCenter
-    anchors.left: root.region === "left" ? parent.left : undefined
+    anchors.horizontalCenter: root.fromLeft ? undefined : parent.horizontalCenter
+    anchors.left: root.fromLeft ? parent.left : undefined
     spacing: Win.px(4)
 
     // Start
     SubtleButton {
       id: startButton
+      visible: root.showStart
       width: root.slot
-      height: root.slot
+      height: root.slotHeight
       anchors.verticalCenter: parent.verticalCenter
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: function(m) {
@@ -200,13 +228,14 @@ BarWidget {
       }
     }
 
-    // Search: a pill on wide screens, the glyph alone on narrow ones.
+    // Search: a pill on wide screens, the glyph alone on narrow ones. Beside a
+    // camera notch, the notch does its work.
     SubtleButton {
       id: searchButton
-      visible: Prefs.get("showSearch")
+      visible: Prefs.get("showSearch") && !root.notched
       readonly property bool wide: root.barWidth === 0 || root.barWidth >= 1280
       width: wide ? Win.px(196) : root.slot
-      height: wide ? Win.px(34) : root.slot
+      height: wide ? Math.min(Win.px(34), root.slotHeight - 2) : root.slotHeight
       radius: wide ? height / 2 : Win.radiusControl
       anchors.verticalCenter: parent.verticalCenter
       color: wide ? (pressed ? Win.controlPressed : (hovered ? Win.controlHover : Win.control)) : (pressed ? Win.subtlePressed : (hovered ? Win.subtleHover : "transparent"))
@@ -238,7 +267,7 @@ BarWidget {
       id: taskViewButton
       visible: Prefs.get("showTaskView")
       width: root.slot
-      height: root.slot
+      height: root.slotHeight
       anchors.verticalCenter: parent.verticalCenter
       onClicked: root.toggleOverlay("winarchy.taskview", {})
       TaskViewGlyph { anchors.centerIn: parent; size: root.iconSize }
@@ -247,17 +276,46 @@ BarWidget {
     // Apps
     Repeater {
       model: root.items
-      delegate: AppButton {
+      delegate: Item {
+        id: appPlace
         required property var modelData
-        item: modelData
-        taskbar: root
+        required property int index
+        readonly property real gap: index === root.notchIndex ? root.notchGap : 0
+        width: gap + root.slot
+        height: root.slotHeight
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        AppButton {
+          x: appPlace.gap
+          item: appPlace.modelData
+          taskbar: root
+        }
       }
     }
   }
 
+  // The notch. After the row, whose gap for it reaches across: BarLock takes
+  // the last child at a point, whatever its z.
+  SubtleButton {
+    id: notchButton
+    visible: root.notched && (!root.showStart || Prefs.get("showSearch") !== false)
+    x: root.notchLeft
+    width: root.notchRight - root.notchLeft
+    height: root.height
+    color: "transparent"
+    acceptedButtons: root.showStart ? Qt.LeftButton : Qt.LeftButton | Qt.RightButton
+    onClicked: function(m) {
+      if (m.button === Qt.RightButton) root.openQuickLink(notchButton)
+      else root.toggleOverlay("winarchy.start", { mode: root.showStart ? "search" : "start" })
+    }
+    onHoveredChanged: {
+      if (!root.bar) return
+      if (hovered) root.bar.showTooltip(notchButton, tr.t(root.showStart ? "search" : "start"))
+      else root.bar.hideTooltip(notchButton)
+    }
+  }
+
   // The Start button's right-click menu: Windows' "quick link" menu.
-  ContextMenu { id: quickLinks; menuWidth: Win.px(220) }
+  ContextMenu { id: quickLinks; onTaskbar: true; menuWidth: Win.px(220) }
 
   function openQuickLink(anchor) {
     quickLinks.popup(anchor, 0, 0, [

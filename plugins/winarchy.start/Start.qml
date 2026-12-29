@@ -22,7 +22,9 @@ Item {
   property bool opened: false
   property string page: "start"        // start | all | search
   property bool runOpen: false
+  property bool openedToSearch: false
   property string query: ""
+  property double openedAt: Date.now()  // the "minutes ago" labels count from here
 
   readonly property string pluginId: (root.manifest && root.manifest.id) || "winarchy.start"
   readonly property var appLibrary: shell ? shell.appLibrary : null
@@ -44,8 +46,11 @@ Item {
     }
     root.runOpen = false
     root.query = ""
+    root.openedToSearch = mode === "search"
     root.page = mode === "search" ? "search" : "start"
+    root.openedAt = Date.now()
     recent.reload()
+    startContent.reset()
     root.opened = true
     Qt.callLater(function() { startContent.focusSearch() })
   }
@@ -137,7 +142,11 @@ Item {
     id: recent
     path: root.home + "/.local/share/recently-used.xbel"
     printErrors: false
-    onLoaded: root.recentFiles = root.parseRecent(text())
+    // The menu stays loaded between openings: only redraw a list that changed.
+    onLoaded: {
+      var files = root.parseRecent(text())
+      if (JSON.stringify(files) !== JSON.stringify(root.recentFiles)) root.recentFiles = files
+    }
   }
 
   function parseRecent(xml) {
@@ -176,7 +185,7 @@ Item {
   }
 
   function ago(ms) {
-    var diff = (Date.now() - ms) / 1000
+    var diff = Math.max(0, root.openedAt - ms) / 1000
     if (diff < 60) return tr.t("justNow")
     if (diff < 3600) return tr.tn("minutesAgo", Math.floor(diff / 60)).arg(Math.floor(diff / 60))
     var d = new Date(ms)
@@ -265,11 +274,16 @@ Item {
     id: flyout
     open: root.opened
     namespace: "winarchy-start"
+    // Beside a camera notch, Start is at the left end of the taskbar and
+    // Search is the notch: each opens under its own button. With the Start
+    // button hidden, the notch opens both.
+    align: Win.notchFor(targetScreen) && !root.openedToSearch && Prefs.get("showStart") !== false ? "left" : "center"
     cardWidth: Win.px(642)
     cardHeight: Win.px(726)
     radius: Win.radiusStart
     cardColor: Win.acrylicStart
-    rise: Win.px(48)
+    rise: Win.px(16)
+    quick: true
     onDismissed: root.dismiss()
 
     StartContent {
