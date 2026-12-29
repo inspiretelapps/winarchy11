@@ -112,7 +112,7 @@ Column {
     readonly property int few: 24
     property bool showAll: false
     command: ["sh", "-c", "state=\"$HOME/.local/state/omarchy/current\"; own=\"$HOME/.config/omarchy/backgrounds/$(cat \"$state/theme.name\")\"; "
-      + "find -L \"$state/theme/backgrounds\" \"$own\" -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) -printf '%f\\t%p\\n' 2>/dev/null "
+      + "find -L \"$state/theme/backgrounds\" \"$own\" -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) -size -102400k -printf '%f\\t%p\\n' 2>/dev/null | head -n 2000 "
       + "| awk -F'\\t' '{ rank = $1 !~ /--/ ? 0 : $1 ~ /^win(dows|archy)-11/ ? 1 : 2; print rank \"\\t\" $0 }' | sort -t\"$(printf '\\t')\" -k1,1n -k2,2 "
       + "| cut -f3 | tr '\\n' '\\0' | xargs -0 -r realpath -z -- | xargs -0 -r md5sum | awk '!seen[$1]++ { print substr($0, 35) }'"]
     property var files: text ? text.split("\n") : []

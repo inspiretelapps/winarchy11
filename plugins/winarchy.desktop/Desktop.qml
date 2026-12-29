@@ -30,21 +30,23 @@ Item {
   property var files: []     // [{ name, path, dir, app, icon }]
   property bool trashFull: false
 
+  function script(name) { return decodeURIComponent(String(Qt.resolvedUrl(name)).replace(/^file:\/\//, "")) }
   function refresh() { listing.running = false; listing.running = true }
   Process {
     id: listing
     running: true
-    command: ["sh", "-c", "d=\"$1\"; t=\"$2\"; [ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%y\\t%f\\n' | sort -k2"
-      + "; for f in \"$d\"/*.desktop; do [ -f \"$f\" ] && awk -v f=\"${f##*/}\" '/^\\[/ { on = $0 == \"[Desktop Entry]\" } on && /^Name=/ { n = substr($0, 6) } on && /^Icon=/ { i = substr($0, 6) } END { print \"app\\t\" f \"\\t\" n \"\\t\" i }' \"$f\"; done"
-      + "; printf 'trash\\t%s\\n' \"$(find \"$t\" -mindepth 1 -maxdepth 1 2>/dev/null | head -1 | wc -l)\"", "sh", root.desktopDir, root.trashDir]
+    // Bounded in entries, bytes and time; see the script.
+    command: ["bash", root.script("list-desktop.sh"), root.desktopDir, root.trashDir]
     stdout: StdioCollector {
       onStreamFinished: {
         var out = []
         var byName = {}
         var lines = String(text).split("\n")
+        // Cut short (it took too long): keep what is shown.
+        if (lines[lines.length - 2] !== "end\t") return
         for (var i = 0; i < lines.length; i++) {
           var p = lines[i].split("\t")
-          if (p.length < 2) continue
+          if (p.length < 2 || p[1] === "") continue
           if (p[0] === "trash") { root.trashFull = p[1] === "1"; continue }
           if (p[0] === "app") {
             var shortcut = byName[p[1]]
@@ -61,7 +63,7 @@ Item {
     }
   }
   // Notice changes to ~/Desktop and the trash without polling hard.
-  Timer { interval: 3000; repeat: true; running: root.enabled; onTriggered: { root.refresh(); wallpaper.check() } }
+  Timer { interval: 3000; repeat: true; running: root.enabled; onTriggered: { if (!listing.running) listing.running = true; wallpaper.check() } }
 
   // Label colour follows the wallpaper under the icons: white with a shadow
   // on dark pictures, as Windows does, and dark text on light ones, so the
@@ -85,11 +87,9 @@ Item {
   }
   Process {
     id: luma
-    // The wallpaper fills the screen centred (cover); measure the strip of it
-    // where the icon columns sit.
-    command: ["magick", wallpaper.path + "[0]", "-resize", "480x300^", "-gravity", "center", "-extent", "480x300",
-              "-gravity", "northwest", "-crop", "64x300+0+0", "+repage", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"]
-    stdout: StdioCollector { onStreamFinished: { var v = parseFloat(String(text)); if (!isNaN(v)) root.brightBehind = v > 0.55 } }
+    // Checks the picture first and decodes it within limits; see the script.
+    command: ["bash", root.script("wallpaper-brightness.sh"), wallpaper.path]
+    stdout: StdioCollector { onStreamFinished: { var v = parseFloat(String(text)); root.brightBehind = !isNaN(v) && v > 0.55 } }
   }
 
   readonly property var items: {

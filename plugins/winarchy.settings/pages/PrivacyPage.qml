@@ -23,7 +23,7 @@ Column {
       options: [60, 120, 300, 600, 900, 1800, 3600].map(function(s) { return { text: page.tr.t("%1 minutes").arg(s / 60), value: s } })
       onChosen: function(v) {
         idle.lock = v
-        page.settings.run(["sh", "-c", "f=\"$HOME/.config/omarchy/shell.json\"; t=$(mktemp) && jq --argjson v " + Number(v) + " '.idle.lock = $v' \"$f\" > \"$t\" && cat \"$t\" > \"$f\"; rm -f \"$t\""])
+        page.settings.run(["winarchy", "lock-after", String(v)])
       }
     }
   }

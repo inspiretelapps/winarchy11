@@ -213,8 +213,8 @@ Item {
     onTriggered: {
       filesProc.running = false
       foldersProc.running = false
-      filesProc.command = ["fd", "--type", "f", "--fixed-strings", "--ignore-case", "--max-results", "30", "--max-depth", "7", "--absolute-path", "--", root.query.trim(), root.home]
-      foldersProc.command = ["fd", "--type", "d", "--fixed-strings", "--ignore-case", "--max-results", "12", "--max-depth", "6", "--absolute-path", "--", root.query.trim(), root.home]
+      filesProc.command = ["timeout", "-k", "1", "5", "fd", "--type", "f", "--fixed-strings", "--ignore-case", "--max-results", "30", "--max-depth", "7", "--absolute-path", "--", root.query.trim(), root.home]
+      foldersProc.command = ["timeout", "-k", "1", "5", "fd", "--type", "d", "--fixed-strings", "--ignore-case", "--max-results", "12", "--max-depth", "6", "--absolute-path", "--", root.query.trim(), root.home]
       filesProc.running = true
       foldersProc.running = true
     }
