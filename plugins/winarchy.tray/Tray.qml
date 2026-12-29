@@ -33,26 +33,19 @@ BarWidget {
   readonly property bool showBell: Prefs.get("showBell") !== false
   readonly property bool showBatteryPercent: Prefs.get("showBatteryPercent") === true
   readonly property bool showStayAwake: Prefs.get("showStayAwake") !== false
-  readonly property var idleService: root.shellRef && typeof root.shellRef.firstPartyServiceFor === "function"
-    ? root.shellRef.firstPartyServiceFor("omarchy.idle") : null
-  property bool stayAwakeLocal: false
-  readonly property bool stayAwake: idleService ? idleService.stayAwake : stayAwakeLocal
+  property bool stayAwake: false
   Component.onCompleted: {
     Sys.refreshBattery()
     stayAwakeProbe.running = true
   }
 
   function refreshStayAwake() {
-    if (!root.idleService && !stayAwakeProbe.running && !stayAwakeToggleProc.running)
+    if (!stayAwakeProbe.running && !stayAwakeToggleProc.running)
       stayAwakeProbe.running = true
   }
   function toggleStayAwake() {
-    if (root.idleService) {
-      root.idleService.setIdleEnabled(root.stayAwake)
-      return
-    }
-    var target = !root.stayAwakeLocal
-    root.stayAwakeLocal = target
+    var target = !root.stayAwake
+    root.stayAwake = target
     stayAwakeToggleProc.command = ["omarchy-toggle-idle", target ? "stay-awake" : "allow-idle"]
     stayAwakeToggleProc.running = true
   }
@@ -72,7 +65,7 @@ BarWidget {
       onStreamFinished: {
         try {
           var parsed = JSON.parse(String(text).trim())
-          if (parsed && typeof parsed.enabled === "boolean") root.stayAwakeLocal = parsed.enabled
+          if (parsed && typeof parsed.enabled === "boolean") root.stayAwake = parsed.enabled
         } catch (e) {}
       }
     }
@@ -83,8 +76,8 @@ BarWidget {
       waitForEnd: true
       onStreamFinished: {
         var out = String(text).trim()
-        if (out === "disabled") root.stayAwakeLocal = true
-        else if (out === "enabled") root.stayAwakeLocal = false
+        if (out === "disabled") root.stayAwake = true
+        else if (out === "enabled") root.stayAwake = false
       }
     }
   }
