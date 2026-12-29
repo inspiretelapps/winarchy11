@@ -46,7 +46,7 @@ winarchy mode windows      # switch to Windows 11
 omarchy restart shell      # load the new shell plugins
 ```
 
-`winarchy mode omarchy` switches back to the setup you had: bar, dock, plugins, theme and layouts. Going to Windows mode again brings back your taskbar as you left it. `./install.sh --dry-run` shows what would change without changing anything.
+`winarchy mode omarchy` switches back to the setup you had: bar, dock, theme and layouts. Plugins you added, turned on or turned off meanwhile stay that way. Going to Windows mode again brings back your taskbar as you left it. `./install.sh --dry-run` shows what would change without changing anything.
 
 `install.sh` checks the Omarchy version and the tools it needs. It backs up `hyprland.lua`, copies files only into your home folder, adds three marked lines to `hyprland.lua`, and validates the result with `hyprctl configerrors`, restoring the backup if Hyprland reports errors.
 

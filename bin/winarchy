@@ -48,24 +48,43 @@ OWNED_LIB=$CONFIG/omarchy/plugins/winarchy-common/owned.sh
 # when the file in THEME_LAYOUT exists, so without a theme layout it is given
 # one that does. Under a theme that has a layout, the change has to go to the
 # user's own file and not to the theme's, so there it is made in the file.
+#
+# Programs have to change nothing when run a second time: that is how it is
+# checked that a change is in the file.
+#
+# Fails when the change was refused, could not be written, or did not reach the
+# file in time. A process of its own, because `set -e` does not work in a
+# function whose result is tested, and the helper counts on it.
 shell_json_edit() {
-  local helper layout=""
+  local helper
   helper=$(command -v omarchy-shell-config) || helper=${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-shell-config
   [[ -r $helper ]] || { printf 'winarchy: omarchy-shell-config is missing\n' >&2; return 1; }
-  (
-    export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+  OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy} bash -c '
+    set -euo pipefail
+    helper=$1; shift
     source "$helper"
-    [[ -f $THEME_LAYOUT ]] || layout=$helper
-    THEME_LAYOUT=$layout
-    commit "$@"
-    # The shell saves on its own time; what comes next here reads the file.
-    [[ -n $layout ]] && shown=$(omarchy-shell shell listShellConfig 2>/dev/null | jq -cS .) && [[ -n $shown ]] || exit 0
-    for _ in {1..40}; do
-      [[ $(jq -cS . "$CONFIG_FILE" 2>/dev/null) == "$shown" ]] && break
-      sleep 0.05
+    if [[ -f $THEME_LAYOUT ]]; then THEME_LAYOUT=""; else THEME_LAYOUT=$helper; fi
+    program=$1; options=("${@:2}")
+    saved() { jq -cS . "$CONFIG_FILE" 2>/dev/null; }
+    # Is it in the file? Then running the program again changes nothing.
+    applied() { local now; now=$(saved) && [[ -n $now && $(jq -cS "${options[@]}" "$program" <<<"$now") == "$now" ]]; }
+    for _ in 1 2 3; do
+      commit "$@"
+      # The shell saves on its own time; what comes next here reads the file.
+      for _ in {1..60}; do
+        applied && exit 0
+        # Shell and file agree on a config without the change: the shell was
+        # restarted before it saved. Once more.
+        shown=$(omarchy-shell shell listShellConfig 2>/dev/null | jq -cS .) || shown=""
+        if [[ -n $shown && $(saved) == "$shown" ]] && ! applied; then continue 2; fi
+        sleep 0.05
+      done
+      break
     done
-    exit 0
-  )
+    # Back to what the file says, so the bar does not show what was not saved.
+    omarchy-shell shell reloadConfig >/dev/null 2>&1 || true
+    fail "the change was not saved to $CONFIG_FILE"
+  ' winarchy "$helper" "$@"
 }
 
 current_mode() { [[ -r $MODE_FILE ]] && tr -d '[:space:]' <"$MODE_FILE" || echo omarchy; }
@@ -469,16 +488,20 @@ PLACE_NUMBERS='
 
 cmd_desktop_indicator() {
   case ${1:-} in
-    on|off) ;;
-    left|right) set_pref desktopIndicatorSide "\"$1\"" ;;
+    on|off|left|right) ;;
     *) die "usage: winarchy desktop-indicator on|off|left|right" ;;
   esac
+  local before; before=$(cat "$PREFS" 2>/dev/null)
+  case $1 in left|right) set_pref desktopIndicatorSide "\"$1\"" ;; esac
   if [[ $1 == off ]]; then set_pref desktopIndicator false; else set_pref desktopIndicator true; fi
   [[ $(current_mode) == windows && -f $SHELL_JSON ]] || return 0
   [[ $DRY == 1 ]] && { say "would set the desktop indicator: $1"; return 0; }
   shell_json_edit "$PLACE_NUMBERS"'
     .bar.layout = ((.bar.layout // {}) | place_numbers($id; $side))
-  ' --arg id "$(indicator_id)" --arg side "$(indicator_side)" || die "could not change $SHELL_JSON"
+  ' --arg id "$(indicator_id)" --arg side "$(indicator_side)" || {
+    if [[ -n $before ]]; then printf '%s\n' "$before" >"$PREFS"; else rm -f "$PREFS"; fi
+    die "could not change $SHELL_JSON; the desktop indicator stays as it was"
+  }
   say "Desktop indicator: $(indicator_side)"
 }
 
@@ -564,21 +587,71 @@ save_taskbar() {
   jq -e '[.bar.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SHELL_JSON" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would remember the taskbar in $SAVED_TASKBAR"; return 0; }
   local tmp; tmp=$(mktemp)
-  jq '.bar' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SAVED_TASKBAR"
+  jq '.bar' "$SHELL_JSON" >"$tmp" && cat "$tmp" >"$SAVED_TASKBAR" || { rm -f "$tmp"; die "could not save the taskbar to $SAVED_TASKBAR; still in Windows mode"; }
   rm -f "$tmp"
 }
 
-# The desktop numbers follow their own switch, which may have changed since.
+# The ids of the plugins that are installed, as a JSON list.
+installed_plugins() { find "$CONFIG/omarchy/plugins" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' 2>/dev/null | jq -R . | jq -sc .; }
+
+# Only what Winarchy sets of the bar: its edge, background and layout. The
+# desktop numbers follow their own switch, which may have changed since, and a
+# plugin removed since does not come back.
 restore_taskbar() {
   jq -e '[.layout[]?[]?.id] | index("winarchy.taskbar") != null' "$SAVED_TASKBAR" >/dev/null 2>&1 || return 0
   [[ $DRY == 1 ]] && { say "would bring back the taskbar from $SAVED_TASKBAR"; return 0; }
   shell_json_edit "$PLACE_NUMBERS"'
     def numbers: (.id // "") | test("(^|\\.)workspaces$");
-    .bar = $saved[0]
+    def gone: (.id // "") as $i | ($i | test("\\.") and (startswith("omarchy.") | not)) and ($installed | index($i) == null);
+    .bar += ($saved[0] | { position, background, layout } | with_entries(select(.value != null)))
+    | .bar.layout |= map_values(map(select(gone | not)))
     | if $side == "off" then .bar.layout |= map_values(map(select(numbers | not)))
       elif any(.bar.layout[][]; numbers) then .
       else .bar.layout |= place_numbers($id; $side) end
-  ' --slurpfile saved "$SAVED_TASKBAR" --arg id "$(indicator_id)" --arg side "$(indicator_side)"
+  ' --slurpfile saved "$SAVED_TASKBAR" --argjson installed "$(installed_plugins)" --arg id "$(indicator_id)" --arg side "$(indicator_side)"
+}
+
+# Take back what Windows mode changed in the shell config, and nothing else.
+#   bar      its edge, background and layout go back; a plugin's widget that was
+#            added in Windows mode comes along, one of a plugin removed does not
+#   plugins  Winarchy's own entries go, unless they were there before
+#   dock     shown as before, unless that was changed in Windows mode
+# windows-start.json is the config Windows mode began with (none for a Windows
+# mode begun before 29 December 2026: then no widgets come along).
+shell_json_restore() {
+  local start=$PROFILE/windows-start.json
+  [[ -s $start ]] || start=/dev/null
+  shell_json_edit '
+    def third: (.id // "") | test("\\.") and (test("^(omarchy|winarchy)\\.") | not);
+    def drop_if_new($key; $empty): if .[$key] == $empty and ($saved[0] | has($key) | not) then del(.[$key]) else . end;
+    . as $now | $saved[0] as $s | $start[0] as $b
+    | ([$s.bar.layout[]?[]?.id]) as $had
+    | ((($b.installed // []) - $installed)) as $removed
+    | (if $b then ([$b.config.bar.layout[]?[]?.id]) else null end) as $began
+    | .bar = (((.bar // {}) | del(.position, .background, .layout))
+        + (($s.bar // {}) | { position, background, layout } | with_entries(select(.value != null))))
+    | if $s.bar.layout then
+        .bar.layout |= map_values(map(select(.id as $i | $removed | index($i) == null)))
+        | if $began then
+            reduce (($now.bar.layout // {}) | to_entries[] | .key as $section | .value[]
+                    | select(third) | select(.id as $i | ($began + $had | index($i)) == null)
+                    | { section: $section, widget: . }) as $new
+              (.; .bar.layout[$new.section] = ((.bar.layout[$new.section] // []) + [$new.widget]))
+          else . end
+      else . end
+    | drop_if_new("bar"; {})
+    | .plugins = ((.plugins // []) | map(select(.id as $i
+        | ($ours | index($i)) == null or any($s.plugins[]?; .id == $i))))
+    | drop_if_new("plugins"; [])
+    | .disabledPlugins = ((.disabledPlugins // []) as $d
+        | $d + (($s.disabledPlugins // []) | map(select(test("^winarchy"))) | . - $d))
+    | drop_if_new("disabledPlugins"; [])
+    | if .dock.visibility == "off" then
+        if ($s.dock.visibility // null) != null then .dock.visibility = $s.dock.visibility else del(.dock.visibility) end
+      else . end
+    | drop_if_new("dock"; {})
+  ' --slurpfile saved "$PROFILE/shell.json" --slurpfile start "$start" \
+    --argjson installed "$(installed_plugins)" --argjson ours "$(printf '%s\n' "${WINARCHY_PLUGINS[@]}" | jq -R . | jq -sc .)"
 }
 
 shell_json_windows() {
@@ -598,7 +671,7 @@ shell_json_windows() {
   '
   local options=(--argjson ours "$plugins" --arg id "$(indicator_id)" --arg side "$(indicator_side)")
   if [[ $DRY == 1 ]]; then say "would change $SHELL_JSON:"; jq -c "${options[@]}" "$program | .bar.layout, .dock" "$SHELL_JSON"; return; fi
-  shell_json_edit "$program" "${options[@]}" || die "could not change $SHELL_JSON"
+  shell_json_edit "$program" "${options[@]}"
 }
 
 # Taskbars laid out before the chevron was a widget of its own.
@@ -606,13 +679,19 @@ add_overflow() {
   [[ -d $CONFIG/omarchy/plugins/winarchy.overflow && -f $SHELL_JSON ]] || return 0
   jq -e '[.bar.layout[]?[]?.id] | index("winarchy.overflow") == null and index("winarchy.tray") != null' "$SHELL_JSON" >/dev/null || return 0
   [[ $DRY == 1 ]] && { say "would put the hidden-icons chevron on the taskbar as its own widget"; return 0; }
-  shell_json_edit '.bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end))'
+  shell_json_edit 'if any(.bar.layout[]?[]?; .id == "winarchy.overflow") then . else .bar.layout |= map_values(reduce .[] as $w ([]; if $w.id == "winarchy.tray" then . + [{ id: "winarchy.overflow" }, $w] else . + [$w] end)) end'
+}
+
+# What Windows mode begins with, to tell later what was changed in it.
+windows_started() {
+  [[ $DRY == 1 ]] && return 0
+  jq -c --argjson installed "$(installed_plugins)" '{ config: ., installed: $installed }' "$SHELL_JSON" >"$PROFILE/windows-start.json"
 }
 
 mode_windows() {
   if [[ $(current_mode) == windows ]]; then
     # Already on: re-apply what Winarchy adds on top (after an update).
-    add_overflow
+    add_overflow || die "could not change $SHELL_JSON"
     sync_taskbar_size
     explorer_on
     taskmgr_on
@@ -627,14 +706,17 @@ mode_windows() {
   say "Backing up the Omarchy setup to $PROFILE"
   backup_omarchy_profile
 
+  [[ $DRY == 1 ]] || cmp -s "$SHELL_JSON" "$PROFILE/shell.json" || die "could not back up $SHELL_JSON; nothing was changed"
+
+  # First, because it can fail: until here nothing else is different.
+  say "Laying out the taskbar"
+  if ! { shell_json_windows && restore_taskbar && add_overflow && windows_started; }; then
+    shell_json_restore || die "could not change $SHELL_JSON, nor put it back: your own is in $PROFILE/shell.json"
+    die "could not change $SHELL_JSON; still in Omarchy mode"
+  fi
   # The machine's own shell.toml wins over the theme's, so its bar sizes
   # would keep a 26 px bar: it sits out Windows mode.
   if [[ -f $SHELL_TOML ]]; then run rm -f "$SHELL_TOML"; fi
-
-  say "Laying out the taskbar"
-  shell_json_windows
-  restore_taskbar
-  add_overflow
   sync_taskbar_size
 
   say "Floating every workspace"
@@ -662,12 +744,10 @@ mode_omarchy() {
   [[ -d $PROFILE ]] || die "no saved Omarchy setup in $PROFILE"
   save_taskbar
   say "Restoring the Omarchy setup from $PROFILE"
-  # What Windows mode changed goes back; other shell settings, like the idle
-  # times, keep what they were set to meanwhile.
-  [[ -f $PROFILE/shell.json ]] && run shell_json_edit '
-    reduce ("bar", "dock", "plugins", "disabledPlugins") as $key (.;
-      if ($saved[0] | has($key)) then .[$key] = $saved[0][$key] else del(.[$key]) end)
-  ' --slurpfile saved "$PROFILE/shell.json"
+  # First, because it can fail: until here everything is still Windows mode.
+  if [[ -f $PROFILE/shell.json ]]; then
+    run shell_json_restore || die "could not change $SHELL_JSON; still in Windows mode"
+  fi
   # The taskbar's own height goes with it.
   if [[ -f $PROFILE/shell.toml ]]; then run cp -a "$PROFILE/shell.toml" "$SHELL_TOML"
   elif grep -qF "$TASKBAR_MARK" "$SHELL_TOML" 2>/dev/null; then run sed -i "/$TASKBAR_MARK/d" "$SHELL_TOML"; fi
