@@ -25,7 +25,7 @@ QtObject {
                                           "brave": "brave-browser", "zen": "zen-browser", "vivaldi": "vivaldi", "edge": "microsoft-edge" })
   property Process _defaults: Bounded {
     running: true
-    argv: ["sh", "-c", "omarchy-default-browser 2>/dev/null; echo; omarchy-default-terminal 2>/dev/null"]
+    argv: ["sh", "-c", "omarchy-default-browser 2>/dev/null; echo; omarchy-default-terminal 2>/dev/null || true"]
     onOutput: function(text) {
       var lines = String(text).split("\n").map(function(l) { return l.trim() }).filter(function(l) { return l })
       if (lines[0]) win.browserIcon = win._browserIcons[lines[0]] || lines[0]

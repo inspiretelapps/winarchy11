@@ -32,34 +32,31 @@ Item {
 
   function script(name) { return decodeURIComponent(String(Qt.resolvedUrl(name)).replace(/^file:\/\//, "")) }
   function refresh() { listing.running = false; listing.running = true }
-  Process {
+  Bounded {
     id: listing
     running: true
-    // Bounded in entries, bytes and time; see the script.
-    command: ["bash", root.script("list-desktop.sh"), root.desktopDir, root.trashDir]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var out = []
-        var byName = {}
-        var lines = String(text).split("\n")
-        // Cut short (it took too long): keep what is shown.
-        if (lines[lines.length - 2] !== "end\t") return
-        for (var i = 0; i < lines.length; i++) {
-          var p = lines[i].split("\t")
-          if (p.length < 2 || p[1] === "") continue
-          if (p[0] === "trash") { root.trashFull = p[1] === "1"; continue }
-          if (p[0] === "app") {
-            var shortcut = byName[p[1]]
-            if (shortcut) { shortcut.app = true; shortcut.name = p[2] || p[1].replace(/\.desktop$/, ""); shortcut.icon = p[3] || "" }
-            continue
-          }
-          byName[p[1]] = { key: "file:" + p[1], name: p[1], path: root.desktopDir + "/" + p[1], dir: p[0] === "d", app: false, icon: "" }
-          out.push(byName[p[1]])
+    argv: ["bash", root.script("list-desktop.sh"), root.desktopDir, root.trashDir]
+    maxBytes: 1048576
+    seconds: 5
+    onOutput: function(text) {
+      var out = []
+      var byName = {}
+      var lines = String(text).split("\n")
+      for (var i = 0; i < lines.length; i++) {
+        var p = lines[i].split("\t")
+        if (p.length < 2 || p[1] === "") continue
+        if (p[0] === "trash") { root.trashFull = p[1] === "1"; continue }
+        if (p[0] === "app") {
+          var shortcut = byName[p[1]]
+          if (shortcut) { shortcut.app = true; shortcut.name = p[2] || p[1].replace(/\.desktop$/, ""); shortcut.icon = p[3] || "" }
+          continue
         }
-        // Only when something changed: a new list draws every icon afresh,
-        // which would end a drag or a rename halfway.
-        if (JSON.stringify(out) !== JSON.stringify(root.files)) root.files = out
+        byName[p[1]] = { key: "file:" + p[1], name: p[1], path: root.desktopDir + "/" + p[1], dir: p[0] === "d", app: false, icon: "" }
+        out.push(byName[p[1]])
       }
+      // Only when something changed: a new list draws every icon afresh,
+      // which would end a drag or a rename halfway.
+      if (JSON.stringify(out) !== JSON.stringify(root.files)) root.files = out
     }
   }
   // Notice changes to ~/Desktop and the trash without polling hard.
@@ -84,11 +81,15 @@ Item {
       if (p && p !== wallpaper.path) { wallpaper.path = p; luma.running = false; luma.running = true }
     }
   }
-  Process {
+  Bounded {
     id: luma
     // Checks the picture first and decodes it within limits; see the script.
-    command: ["bash", root.script("wallpaper-brightness.sh"), wallpaper.path]
-    stdout: StdioCollector { onStreamFinished: { var v = parseFloat(String(text)); root.brightBehind = !isNaN(v) && v > 0.55 } }
+    argv: ["bash", root.script("wallpaper-brightness.sh"), wallpaper.path]
+    maxBytes: 64
+    seconds: 20
+    onOutput: function(text) { var v = parseFloat(text); root.brightBehind = !isNaN(v) && v > 0.55 }
+    // One it will not open: white labels with their shadow.
+    onExited: function(code) { if (code !== 0 && code !== 143) root.brightBehind = false }
   }
 
   readonly property var items: {

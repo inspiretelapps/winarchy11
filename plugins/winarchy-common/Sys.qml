@@ -210,10 +210,9 @@ QtObject {
     }
   }
   property Process nightProc: Bounded {
-    argv: ["hyprctl", "hyprsunset", "temperature"]
+    argv: ["omarchy-toggle-nightlight", "--status"]
     onOutput: function(text) {
-      var t = parseInt(String(text).trim(), 10)
-      sys.nightLight = isFinite(t) && t > 0 && t < 6000
+      try { sys.nightLight = JSON.parse(text).enabled === true } catch (e) {}
     }
   }
   property Process dndProc: Bounded {

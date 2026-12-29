@@ -30,4 +30,4 @@ read -r width height <<<"$size"
 # A JPEG is read at a smaller size to begin with.
 timeout -k 1 10 nice magick "${limits[@]}" -define jpeg:size=960x600 "$type:$picture[0]" \
   -resize '480x300^' -gravity center -extent 480x300 \
-  -gravity northwest -crop 64x300+0+0 +repage -colorspace Gray -format '%[fx:mean]' info: 2>/dev/null | head -c 64
+  -gravity northwest -crop 64x300+0+0 +repage -colorspace Gray -format '%[fx:mean]' info: 2>/dev/null

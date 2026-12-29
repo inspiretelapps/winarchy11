@@ -2,22 +2,19 @@
 # What is on the desktop, for Desktop.qml: list-desktop.sh desktop-folder trash-folder
 #
 # Prints, tab separated: "f name" or another find type letter for each item, "app file name icon"
-# for each shortcut, "trash 0|1", and "end" when the list is complete.
+# for each shortcut, and "trash 0|1".
 #
 # Bounded, whatever is in the folder: at most MAX_ITEMS items and MAX_APPS
-# shortcuts, 16 KB read of each shortcut, 256 characters kept of a name or
-# icon, 512 KB printed, and 5 seconds.
+# shortcuts, 16 KB read of each shortcut and 256 characters kept of a name or
+# icon. Desktop.qml runs it with a limit on time and output. Fails when the
+# folder cannot be read.
 MAX_ITEMS=500
 MAX_APPS=200
-if [[ -z ${WINARCHY_LIST_BOUNDED:-} ]]; then
-  export WINARCHY_LIST_BOUNDED=1
-  timeout -k 1 5 bash "$0" "$@" | head -c 524288
-  exit
-fi
 
 desktop=$1 trash=$2
 if [[ -d $desktop ]]; then
-  items=$(find "$desktop" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name $'*[\t\n]*' -printf '%y\t%f\n' 2>/dev/null | head -n "$MAX_ITEMS" | LC_ALL=C sort -k2)
+  items=$(find "$desktop" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name $'*[\t\n]*' -printf '%y\t%f\n' 2>/dev/null | head -n "$MAX_ITEMS" | LC_ALL=C sort -k2
+    found=${PIPESTATUS[0]}; (( found == 0 || found == 141 ))) || exit 1 # 141: cut off by head
   [[ -n $items ]] && printf '%s\n' "$items"
   apps=0
   while IFS=$'\t' read -r _ name; do
@@ -31,4 +28,3 @@ if [[ -d $desktop ]]; then
   done <<<"$items"
 fi
 printf 'trash\t%s\n' "$(find "$trash" -mindepth 1 -maxdepth 1 -printf x -quit 2>/dev/null | wc -c)"
-printf 'end\t\n'

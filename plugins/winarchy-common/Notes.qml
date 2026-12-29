@@ -97,7 +97,7 @@ QtObject {
       maxBytes: 4194304
       seconds: 5
       running: true
-      argv: ["cat", "--", store.path]
+      argv: ["--file", store.path]
       onOutput: function(text) { store.content(text) }
       onExited: if (store.again) { store.again = false; Qt.callLater(store.read) }
     }
